@@ -1,0 +1,195 @@
+=== Bus Ticket Booking with Seat Reservation ===
+Contributors: magepeopleteam
+Tags: bus ticket booking with seat reservation,bus ticket booking for wordpress,woocommerce
+seat reservation for wordpress woocommerce
+Requires at least: 4.0
+Tested up to: 4.9
+Stable tag: 1.1.6
+License: GPLv2 or later
+
+Bus Ticket Booking with Seat Reservation is a Bus booking Plugin for WordPress which is based on WooCommerce.
+
+== Description ==
+This is one of the best and simple bus booking plugin in WordPress directory, Its used Woocommerce for making payment so Its freedom to use any payment gateway via WooCommerce. This plugin will run with Woocommerce but it will work as event post it will not take any effect on woocommerce products so if you want you can sale your product along with it.
+
+**Features:**
+
+-   Shortcode Powered
+-   Unlimited Bus
+-   Unlimited Category
+-   Unlimited Boarding Point
+-   Unlimited Dropping Point
+-   Unlimited Pricing
+-   Open Source
+-   Responsive Design
+-   Developer Friendly
+-   Based on Woo-commerce
+-   Works with any standards compliant WordPress theme
+-   Plays well with other Plugins
+-   100% Customizable
+-   Easy to modify templates
+- 	Template Override feature.
+-   [Live Demo](https://demo.vaincode.com/bus-ticket/)
+-   [Online Documentation](https://demo.vaincode.com/bus-ticket/documentation/)
+
+
+
+
+
+
+
+### Shortcodes included withBus Ticket Booking with Seat Reservation
+
+
+`
+[wbtm-bus-list cat=''show='']
+`
+
+
+**cat:**  
+By default showing all bus, but if you want to show bus list of a particular category you can use this attribute, just put the category id with this. example: 
+
+`
+[wbtm-bus-list cat='ID']
+`
+
+**show:**  
+By default showing 20 bus per page. If you want to change it and set limit input the limit number. example:  
+
+`
+[wbtm-bus-list show='10']
+`
+**To display the search form:**  
+`
+[wbtm-bus-search-form]
+`
+
+**To display the search result and form:** 
+
+and you must have a search result page with page slug **/bus-search-list/**
+
+`
+[wbtm-bus-search]
+`
+
+This shortcode will also print a bus search form but it will also show the search result on the same page, below of the search form.
+
+
+
+
+There is a PRO Addon available for this plugin. Features are available in PRO Addon are below:
+
+-   Bus Search Form Shortcode.
+-   Passenger Form, Select passenger form for particuar bus.
+-   Get Passenger List in Dashboard.
+-   Filter Passenger List by Bus and Date.
+-   Create Tickt by Ticket pin in Dashboard.
+-   Successfully Purchased Ticket List in My Account Section in Frontend
+-   [Buy PRO Addon](https://mage-people.com/product/addon-bus-ticket-booking-with-seat-reservation-pro/)
+-   [Live Demo](https://demo.vaincode.com/bus-ticket/)
+-   [Online Documentation](https://demo.vaincode.com/bus-ticket/documentation/)
+
+
+
+### How to install the plugin:
+Please watch the video to know how you can install the plugin.
+
+
+https://www.youtube.com/watch?v=1kY9vFIJdE4
+
+
+### How to add a New Bus:
+After install the plugin you can add a new bus. Please watch the video to know how you can do it:
+
+https://www.youtube.com/watch?v=N_6MbfzZw84
+
+
+### How to book a bus ticket?
+In this video you can know how easy to place a order to book a bus ticket:
+
+https://www.youtube.com/watch?v=vAMln7298eg
+
+
+
+
+
+
+
+### Note:
+We do best support for our plugin, we have fully confidence that our plugin working very well for any theme. in case you face any problem with our plugin or any customization needed please email us: magepeopleteam@gmail.com
+our support team will back to you shortly.
+
+
+**CHECKOUR OUR OTHER PLUGINS** 
+- [Bus Booking Manager](https://wordpress.org/plugins/bus-booking-manager/)
+- [Bus Ticket Booking with Seat Reservation](https://wordpress.org/plugins/bus-ticket-booking-with-seat-reservation/)
+- [Woocommerce Events Manager](https://wordpress.org/plugins/mage-eventpress/)
+
+
+
+
+== Installation ==
+
+Upload the Bus Ticket Booking with Seat Reservation to your blog, Activate it, then use shortcode as your need). Or Search Bus Ticket Booking with Seat Reservation from Plugin -> Add New then click on Install then click on Active.
+
+1, 2, 3: You're done!
+
+
+
+== Frequently Asked Questions ==
+
+= Is Bus Ticket Booking with Seat Reservation is Free? =
+Yes! This bus booking plugin is free, But some features are not free those available only on premium version. 
+
+
+= Search Form not Showing =
+If you must have shortcode the page where you are looking search form, use `[wbtm-bus-search-form]` this shortcode for search form to a page.
+
+
+= Search Result Showing 404 Page =
+You have a page with page slug **/bus-search-list/** and use shortcode 
+`
+[wbtm-bus-search] if still search result not showing then re-save wordpress permalink settings. it should work.
+
+= What is difference now Premium version and Basic Version =
+Attendee information form only available in premium version. 
+
+
+
+
+
+== Changelog ==
+
+= 1.0 =
+*Initial Release Date - 10 Sep 2018*
+
+= 1.1.0 =
+*Some Minor Bug Fixed - 11 Sep 2018*
+
+= 1.1.2 =
+*Some Minor Bug Fixed - 11 Sep 2018*
+
+= 1.1.3 =
+*Bus Category Template fixed - 11 Sep 2018*
+
+
+= 1.1.4 =
+*New Shortcode Added to show Bus Search Form and Search List & Huge Update - 17 Sep 2018*
+
+= 1.1.5 =
+*Price Exploit issue fixed - 19 Sep 2018*
+
+= 1.1.6 =
+*Bug and some sorting issue fixed - 10 Oct 2018*
+
+= 1.1.7 =
+*Seat booking of a cancled seat issue fixed - 16 Oct 2018*
+
+
+= 1.1.8 =
+*Some minor fixed - 23 Oct 2018*
+
+
+= 1.2.0 =
+*Return Ticket & Operational Date feature added Seat Panel UI changes modified and some bug fixed - 28 Oct 2018*
+

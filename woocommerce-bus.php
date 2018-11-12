@@ -1,0 +1,798 @@
+
+<?php
+/**
+* Plugin Name: Bus Ticket Booking with Seat Reservation
+* Plugin URI: http://mage-people.com
+* Description: A Complete Bus Ticketig System for WordPress & WooCommerce
+* Version: 1.2.1
+* Author: MagePeople Team
+* Author URI: http://www.mage-people.com/
+*/
+
+
+if ( ! defined( 'ABSPATH' ) ) { die; } // Cannot access pages directly.
+
+// function to create passenger list table        
+function wbtm_booking_list_table_create() {
+global $wpdb;
+  $charset_collate = $wpdb->get_charset_collate();
+  $table_name = $wpdb->prefix . 'wbtm_bus_booking_list';
+  $sql = "CREATE TABLE $table_name (
+    booking_id int(15) NOT NULL AUTO_INCREMENT,
+    order_id int(9) NOT NULL,  
+    bus_id int(9) NOT NULL, 
+    user_id int(9) NOT NULL, 
+    boarding_point varchar(55) NOT NULL, 
+    droping_point varchar(55) NOT NULL, 
+    user_name varchar(55) NOT NULL, 
+    user_email varchar(55) NOT NULL, 
+    user_phone varchar(55) NOT NULL, 
+    user_gender varchar(55) NOT NULL, 
+    user_address text NOT NULL, 
+    bus_start varchar(55) NOT NULL, 
+    user_start varchar(55) NOT NULL, 
+    seat varchar(55) NOT NULL,
+    journey_date date DEFAULT '0000-00-00' NOT NULL,    
+    booking_date datetime DEFAULT '0000-00-00 00:00:00' NOT NULL,    
+    status int(1) NOT NULL,  
+    ticket_status int(1) NOT NULL,  
+    PRIMARY KEY  (booking_id)
+  ) $charset_collate;";
+  require_once( ABSPATH . 'wp-admin/includes/upgrade.php' );
+  dbDelta( $sql );
+}
+
+// run the install scripts upon plugin activation
+register_activation_hook(__FILE__,'wbtm_booking_list_table_create');
+
+
+include_once( ABSPATH . 'wp-admin/includes/plugin.php' );
+if ( is_plugin_active( 'woocommerce/woocommerce.php' ) ) {
+
+require_once(dirname(__FILE__) . "/inc/wbtm_cpt.php");
+require_once(dirname(__FILE__) . "/inc/wbtm_tax.php");
+require_once(dirname(__FILE__) . "/inc/wbtm_bus_ticket_meta.php");
+require_once(dirname(__FILE__) . "/inc/wbtm_extra_price.php");
+require_once(dirname(__FILE__) . "/inc/wbtm_shortcode.php");
+require_once(dirname(__FILE__) . "/inc/wbtm_enque.php");
+
+
+/**
+ * Run code only once
+ */
+function wbtm_update_databas_once() {
+global $wpdb;
+$table_name = $wpdb->prefix."wbtm_bus_booking_list";
+    if ( get_option( 'wbtm_update_db_once_01' ) != 'completed' ) {
+        $args_search_qqq = array (
+              'post_type'        => array( 'wbtm_bus' ),
+              'posts_per_page'   => -1
+           );  
+        $loop = new WP_Query($args_search_qqq);
+        while ($loop->have_posts()) {
+          $loop->the_post();
+          $wbtm_bus_bp      = get_post_meta(get_the_id(), 'wbtm_bus_bp_stops', true);
+          $start_t          = $wbtm_bus_bp[0]['wbtm_bus_bp_start_time'];
+          $bstart_time      = $start_t;
+          update_post_meta( get_the_id(), 'wbtm_bus_start_time', $bstart_time );
+        }
+                 
+        $table = $wpdb->prefix."wbtm_bus_booking_list";
+
+        $myCustomer = $wpdb->get_row( sprintf("SELECT * FROM %s LIMIT 1", $table) );
+
+        if(!isset($myCustomer->ticket_status)) {
+            $wpdb->query( sprintf( "ALTER TABLE %s ADD ticket_status INT NOT NULL DEFAULT 1 AFTER status", $table) );
+        }
+        update_option( 'wbtm_update_db_once_01', 'completed' );
+    }
+}
+add_action( 'admin_init', 'wbtm_update_databas_once' );
+
+
+
+
+
+
+
+// Function to get page slug
+function wbtm_get_page_by_slug($slug) {
+    if ($pages = get_pages())
+        foreach ($pages as $page)
+            if ($slug === $page->post_name) return $page;
+    return false;
+}
+
+
+// Cretae pages on plugin activation
+function wbtm_page_create() {
+
+        if (! wbtm_get_page_by_slug('bus-search')) {
+            $bus_search_page = array(
+            'post_type' => 'page',
+            'post_name' => 'bus-search',
+            'post_title' => 'Bus Search',
+            'post_content' => '[wbtm-bus-search]',
+            'post_status' => 'publish',
+            );
+
+            wp_insert_post($bus_search_page);
+        }
+
+        if (! wbtm_get_page_by_slug('view-ticket')) {
+            $view_ticket_page = array(
+            'post_type' => 'page',
+            'post_name' => 'view-ticket',
+            'post_title' => 'View Ticket',
+            'post_content' => '[wbtm-view-ticket]',
+            'post_status' => 'publish',
+            );
+
+            wp_insert_post($view_ticket_page);
+        } 
+}
+register_activation_hook(__FILE__,'wbtm_page_create');
+
+
+
+
+
+
+
+
+
+
+// Class for Linking with Woocommerce with Bus Pricing 
+add_action('plugins_loaded', 'wbtm_load_wc_class');
+function wbtm_load_wc_class() {
+  if ( class_exists('WC_Product_Data_Store_CPT') ) {
+   class WBTM_Product_Data_Store_CPT extends WC_Product_Data_Store_CPT {
+    public function read( &$product ) {
+
+        $product->set_defaults();
+
+        if ( ! $product->get_id() || ! ( $post_object = get_post( $product->get_id() ) ) || ! in_array( $post_object->post_type, array( 'wbtm_bus', 'product' ) ) ) { // change birds with your post type
+            throw new Exception( __( 'Invalid product.', 'woocommerce' ) );
+        }
+
+        $id = $product->get_id();
+
+        $product->set_props( array(
+            'name'              => $post_object->post_title,
+            'slug'              => $post_object->post_name,
+            'date_created'      => 0 < $post_object->post_date_gmt ? wc_string_to_timestamp( $post_object->post_date_gmt ) : null,
+            'date_modified'     => 0 < $post_object->post_modified_gmt ? wc_string_to_timestamp( $post_object->post_modified_gmt ) : null,
+            'status'            => $post_object->post_status,
+            'description'       => $post_object->post_content,
+            'short_description' => $post_object->post_excerpt,
+            'parent_id'         => $post_object->post_parent,
+            'menu_order'        => $post_object->menu_order,
+            'reviews_allowed'   => 'open' === $post_object->comment_status,
+        ) );
+
+        $this->read_attributes( $product );
+        $this->read_downloads( $product );
+        $this->read_visibility( $product );
+        $this->read_product_data( $product );
+        $this->read_extra_data( $product );
+        $product->set_object_read( true );
+    }
+
+    /**
+     * Get the product type based on product ID.
+     *
+     * @since 3.0.0
+     * @param int $product_id
+     * @return bool|string
+     */
+    public function get_product_type( $product_id ) {
+        $post_type = get_post_type( $product_id );
+        if ( 'product_variation' === $post_type ) {
+            return 'variation';
+        } elseif ( in_array( $post_type, array( 'wbtm_bus', 'product' ) ) ) { // change birds with your post type
+            $terms = get_the_terms( $product_id, 'product_type' );
+            return ! empty( $terms ) ? sanitize_title( current( $terms )->name ) : 'simple';
+        } else {
+            return false;
+        }
+    }
+}
+
+
+
+
+add_filter( 'woocommerce_data_stores', 'wbtm_woocommerce_data_stores' );
+function wbtm_woocommerce_data_stores ( $stores ) {     
+      $stores['product'] = 'WBTM_Product_Data_Store_CPT';
+      return $stores;
+  }
+
+  } else {
+
+    add_action('admin_notices', 'wc_not_loaded');
+
+  }
+}
+
+
+add_action('woocommerce_before_checkout_form', 'wbtm_displays_cart_products_feature_image');
+function wbtm_displays_cart_products_feature_image() {
+    foreach ( WC()->cart->get_cart() as $cart_item ) {
+        $item = $cart_item['data'];
+    }
+}
+
+
+
+add_action('restrict_manage_posts', 'wbtm_filter_post_type_by_taxonomy');
+function wbtm_filter_post_type_by_taxonomy() {
+  global $typenow;
+  $post_type = 'wbtm_bus'; // change to your post type
+  $taxonomy  = 'wbtm_bus_cat'; // change to your taxonomy
+  if ($typenow == $post_type) {
+    $selected      = isset($_GET[$taxonomy]) ? $_GET[$taxonomy] : '';
+    $info_taxonomy = get_taxonomy($taxonomy);
+    wp_dropdown_categories(array(
+      'show_option_all' => __("Show All {$info_taxonomy->label}"),
+      'taxonomy'        => $taxonomy,
+      'name'            => $taxonomy,
+      'orderby'         => 'name',
+      'selected'        => $selected,
+      'show_count'      => true,
+      'hide_empty'      => true,
+    ));
+  };
+}
+
+
+
+
+add_filter('parse_query', 'wbtm_convert_id_to_term_in_query');
+function wbtm_convert_id_to_term_in_query($query) {
+  global $pagenow;
+  $post_type = 'wbtm_bus'; // change to your post type
+  $taxonomy  = 'wbtm_bus_cat'; // change to your taxonomy
+  $q_vars    = &$query->query_vars;
+
+  if ( $pagenow == 'edit.php' && isset($q_vars['post_type']) && $q_vars['post_type'] == $post_type && isset($q_vars[$taxonomy]) && is_numeric($q_vars[$taxonomy]) && $q_vars[$taxonomy] != 0 ) {
+    $term = get_term_by('id', $q_vars[$taxonomy], $taxonomy);
+    $q_vars[$taxonomy] = $term->slug;
+  }
+
+}
+
+
+
+// Redirect to Checkout after successfuly event registration
+// add_filter ('woocommerce_add_to_cart_redirect', 'wbtm_bus_ticket_redirect_to_checkout');
+function wbtm_bus_ticket_redirect_to_checkout() {
+    global $woocommerce;
+    $checkout_url = wc_get_checkout_url();
+    return $checkout_url;
+}
+
+
+
+
+
+
+function wbtm_load_bus_templates($template) {
+    global $post;
+  if ($post->post_type == "wbtm_bus"){
+          $template_name = 'single-bus.php';
+          $template_path = 'mage-bus-ticket/';
+          $default_path = plugin_dir_path( __FILE__ ) . 'templates/'; 
+          $template = locate_template( array($template_path . $template_name) );
+        if ( ! $template ) :
+          $template = $default_path . $template_name;
+        endif;
+    return $template;
+  }
+    return $template;
+}
+add_filter('single_template', 'wbtm_load_bus_templates');
+
+
+
+
+
+add_filter('template_include', 'wbtm_taxonomy_set_template');
+function wbtm_taxonomy_set_template( $template ){
+
+    if( is_tax('wbtm_bus_cat')){
+        $template = plugin_dir_path( __FILE__ ).'templates/taxonomy-category.php';
+    }    
+
+    return $template;
+}
+
+
+
+
+function wbtm_get_bus_ticket_order_metadata($id,$part){
+global $wpdb;
+$table_name = $wpdb->prefix . 'woocommerce_order_itemmeta';
+$result = $wpdb->get_results( "SELECT * FROM $table_name WHERE order_item_id=$id" );
+
+foreach ( $result as $page )
+{
+  if (strpos($page->meta_key, '_') !== 0) {
+   echo wbtm_get_string_part($page->meta_key,$part).'<br/>';
+ }
+}
+
+}
+
+
+
+
+
+function wbtm_get_seat_type($name){
+  global $post;
+$values = get_post_custom( $post->ID );
+$seat_name = $name;
+if(array_key_exists($seat_name, $values)){
+$type_name = $values[$seat_name][0];
+}else{
+  $type_name = '';
+}
+
+  $get_terms_default_attributes = array (
+            'taxonomy' => 'wbtm_seat_type', //empty string(''), false, 0 don't work, and return 
+            'hide_empty' => false, //can be 1, '1' too
+    );
+  $terms = get_terms($get_terms_default_attributes);
+if ( ! empty( $terms ) && ! is_wp_error( $terms ) ){
+  ob_start();
+  ?>
+    <select name="<?php echo $name; ?>" class='seat_type select2'>
+      <?php
+    foreach ( $terms as $term ) {
+      ?>
+        <option value="<?php echo $term->name; ?>" <?php if($type_name==$term->name){ echo "Selected"; } ?> ><?php echo $term->name; ?></option>
+        <?php
+    }
+    ?>
+    </select>
+  <?php
+  
+}
+$content = ob_get_clean();
+return $content;
+}
+
+
+
+
+function wbtm_get_bus_route_list( $name, $value = '' ) {
+    
+    global $post;
+    if($post){
+    $values     = get_post_custom( $post->ID );
+  }else{
+    $values ='';
+  }
+
+
+if(is_array($values) && array_key_exists($name, $values)){
+    $seat_name  = $name;
+    $type_name  = $values[$seat_name][0];
+  }else{
+    $type_name='';
+  }
+    $terms      = get_terms( array (
+        // 'taxonomy' => 'wbtm_bus_route',
+        'taxonomy' => 'wbtm_bus_stops',
+        'hide_empty' => false,
+    ) );
+
+    if ( ! empty( $terms ) && ! is_wp_error( $terms ) ) : ob_start(); ?>
+
+        <select name="<?php echo $name; ?>" class='seat_type select2'>
+            
+            <option value="">Please Select</option>
+            
+            <?php foreach ( $terms as $term ) : 
+                    
+                $selected = $type_name == $term->name ? 'selected' : '';
+                
+                if( ! empty( $value ) ) $selected = $term->name == $value ? 'selected' : '';
+                printf( '<option %s value="%s">%s</option>', $selected, $term->name, $term->name );
+
+            endforeach; ?>
+
+        </select>
+
+    <?php endif;
+
+    return ob_get_clean();
+}
+
+
+function wbtm_get_bus_stops_list($name){
+  global $post;
+$values = get_post_custom( $post->ID );
+$seat_name = $name;
+if(array_key_exists($seat_name, $values)){
+$type_name = $values[$seat_name][0];
+}else{
+  $type_name = '';
+}
+
+  $get_terms_default_attributes = array (
+            'taxonomy' => 'wbtm_bus_stops', //empty string(''), false, 0 don't work, and return 
+            'hide_empty' => false, //can be 1, '1' too
+    );
+  $terms = get_terms($get_terms_default_attributes);
+if ( ! empty( $terms ) && ! is_wp_error( $terms ) ){
+  ob_start();
+  ?>
+    <select name="<?php echo $name; ?>" class='seat_type select2'>
+      <option value="">Please Select</option>
+      <?php
+    foreach ( $terms as $term ) {
+      ?>
+        <option value="<?php echo $term->name; ?>" <?php if($type_name==$term->name){ echo "Selected"; } ?> ><?php echo $term->name; ?></option>
+        <?php
+    }
+    ?>
+    </select>
+  <?php
+  
+}
+$content = ob_get_clean();
+return $content;
+}
+
+
+
+function wbtm_get_next_bus_stops_list($name,$data,$list,$coun){
+  global $post;
+$values = get_post_custom( $post->ID );
+$nxt_arr = get_post_meta($post->ID, $list, true);
+// print_r($nxt_arr);
+$seat_name = $name;
+$type_name = $nxt_arr[$coun][$data];
+
+  $get_terms_default_attributes = array (
+            'taxonomy' => 'wbtm_bus_stops', //empty string(''), false, 0 don't work, and return 
+            'hide_empty' => false, //can be 1, '1' too
+    );
+  $terms = get_terms($get_terms_default_attributes);
+if ( ! empty( $terms ) && ! is_wp_error( $terms ) ){
+  ob_start();
+  ?>
+    <select name="<?php echo $name; ?>" class='seat_type select2'>
+      <option value="">Please Select</option>
+      <?php
+    foreach ( $terms as $term ) {
+      ?>
+        <option value="<?php echo $term->name; ?>" <?php if($type_name==$term->name){ echo "Selected"; } ?> ><?php echo $term->name; ?></option>
+        <?php
+    }
+    ?>
+    </select>
+  <?php
+  
+}
+$content = ob_get_clean();
+return $content;
+}
+
+
+
+function wbtm_get_bus_price($start,$end, $array) {
+   foreach ($array as $key => $val) {
+       if ($val['wbtm_bus_bp_price_stop'] === $start && $val['wbtm_bus_dp_price_stop'] === $end ) {
+           return $val['wbtm_bus_price'];
+           // return $key;
+       }
+   }
+   return null;
+}
+
+
+
+function wbtm_get_bus_start_time($start, $array) {
+   foreach ($array as $key => $val) {
+       if ($val['wbtm_bus_bp_stops_name'] === $start ) {
+           return $val['wbtm_bus_bp_start_time'];
+           // return $key;
+       }
+   }
+   return null;
+}
+
+
+
+function wbtm_get_bus_end_time($end, $array) {
+   foreach ($array as $key => $val) {
+       if ($val['wbtm_bus_next_stops_name'] === $end ) {
+           return $val['wbtm_bus_next_end_time'];
+           // return $key;
+       }
+   }
+   return null;
+}
+
+//add_action('wbtm_search_fields','wbtm_bus_search_fileds');
+function wbtm_bus_search_fileds($start,$end,$date,$r_date){
+    ob_start();
+    ?>
+    <div class="search-fields">
+      <div class="fields-li">
+          <label>
+             <i class="fa fa-map-marker" aria-hidden="true"></i> Form
+          <?php echo wbtm_get_bus_route_list( 'bus_start_route', $start ); ?></label>
+          </div>
+      <div class="fields-li">
+          <label>
+             <i class="fa fa-map-marker" aria-hidden="true"></i> To:
+          <?php echo wbtm_get_bus_route_list( 'bus_end_route', $end ); ?>
+          </label>
+          </div>
+      <div class="fields-li">
+          <label for='j_date'>
+            <i class="fa fa-calendar" aria-hidden="true"></i>  Date of Journey:
+          <input type="text" id="j_date" name="j_date" value="<?php echo $date; ?>">
+          </label>
+          </div>
+      <div class="fields-li">
+          <label for='r_date'>
+            <i class="fa fa-calendar" aria-hidden="true"></i> Return Date:
+          <input type="text" id="r_date" name="r_date" value="<?php echo $r_date; ?>">
+          </label>
+      </div>          
+      <div class="fields-li"><button type="submit"><i class='fa fa-search'></i> Search Buses</button></div>
+    </div>    
+    <?php
+    $content = ob_get_clean();
+    echo $content;
+}
+
+
+function wbtm_get_seat_status($seat,$date,$bus_id,$start){
+global $wpdb;
+  $table_name = $wpdb->prefix."wbtm_bus_booking_list";
+  $total_mobile_users = $wpdb->get_results( "SELECT status FROM $table_name WHERE seat='$seat' AND journey_date='$date' AND bus_id = $bus_id AND boarding_point ='$start' ORDER BY booking_id DESC Limit 1 " );
+  return $total_mobile_users;
+}
+
+
+function wbtm_get_available_seat($bus_id,$date){
+  global $wpdb;
+    $table_name = $wpdb->prefix."wbtm_bus_booking_list";
+  $total_mobile_users = $wpdb->get_var( "SELECT COUNT(booking_id) FROM $table_name WHERE bus_id=$bus_id AND journey_date='$date' AND (status=2 OR status=1)" );
+  return $total_mobile_users;
+}
+
+function wbtm_get_order_meta($item_id,$key){
+global $wpdb;
+  $table_name = $wpdb->prefix."woocommerce_order_itemmeta";
+  $sql = 'SELECT meta_value FROM '.$table_name.' WHERE order_item_id ='.$item_id.' AND meta_key="'.$key.'"';
+  $results = $wpdb->get_results($sql) or die(mysql_error());
+  foreach( $results as $result ) {
+     $value = $result->meta_value;
+  }
+  return $value;
+}
+
+
+
+function wbtm_get_order_seat_check($bus_id,$order_id,$seat,$bus_start,$date){
+  global $wpdb;
+    $table_name = $wpdb->prefix."wbtm_bus_booking_list";
+  $total_mobile_users = $wpdb->get_var( "SELECT COUNT(booking_id) FROM $table_name WHERE bus_id=$bus_id AND order_id = $order_id AND seat ='$seat' AND bus_start = '$bus_start' AND journey_date='$date' AND status=1" );
+  return $total_mobile_users;
+}
+
+
+
+
+add_action('woocommerce_order_status_changed', 'wbtm_bus_ticket_seat_management', 10, 4);
+function wbtm_bus_ticket_seat_management( $order_id, $from_status, $to_status, $order ) {
+global $wpdb;
+   // Getting an instance of the order object
+    $order      = wc_get_order( $order_id );
+    $order_meta = get_post_meta($order_id); 
+
+   # Iterating through each order items (WC_Order_Item_Product objects in WC 3+)
+    foreach ( $order->get_items() as $item_id => $item_values ) {
+        $product_id = $item_values->get_product_id(); 
+        $item_data = $item_values->get_data();
+        $product_id = $item_data['product_id'];
+        $item_quantity = $item_values->get_quantity();
+        $product = get_page_by_title( $item_data['name'], OBJECT, 'wbtm_bus' );
+        $event_name = $item_data['name'];
+        $event_id = $product->ID;
+        $item_id = $item_id;
+    // $item_data = $item_values->get_data();
+  
+$user_id          = $order_meta['_customer_user'][0];
+$bus_id             = wbtm_get_order_meta($item_id,'_bus_id');
+
+if($order->has_status( 'processing' ) || $order->has_status( 'pending' ) || $order->has_status( 'on-hold' ) ) {
+
+$user_info_arr      = wbtm_get_order_meta($item_id,'_wbtm_passenger_info');
+$seat               = wbtm_get_order_meta($item_id,'Seats');
+$start              = wbtm_get_order_meta($item_id,'Start');
+$end                = wbtm_get_order_meta($item_id,'End');
+$j_date             = wbtm_get_order_meta($item_id,'Date');
+$j_time             = wbtm_get_order_meta($item_id,'Time');
+$bus_id             = wbtm_get_order_meta($item_id,'_bus_id');
+$b_time             = wbtm_get_order_meta($item_id,'_btime');
+$seats              = explode(",",$seat);
+$usr_inf            = unserialize($user_info_arr);
+$counter = 0;
+
+
+
+  foreach ($seats as $_seats) {
+    if(!empty($_seats)){
+
+      if($usr_inf[$counter]['wbtm_user_name']){
+        $user_name = $usr_inf[$counter]['wbtm_user_name'];
+      }else{
+        $user_name = "";
+      }
+      if($usr_inf[$counter]['wbtm_user_email']){
+        $user_email = $usr_inf[$counter]['wbtm_user_email'];
+      }else{
+        $user_email = "";
+      }
+      if($usr_inf[$counter]['wbtm_user_phone']){
+        $user_phone = $usr_inf[$counter]['wbtm_user_phone'];
+      }else{
+        $user_phone = "";
+      }
+      if($usr_inf[$counter]['wbtm_user_address']){
+        $user_address = $usr_inf[$counter]['wbtm_user_address'];
+      }else{
+        $user_address = "";
+      }
+      if($usr_inf[$counter]['wbtm_user_gender']){
+        $user_gender = $usr_inf[$counter]['wbtm_user_gender'];
+      }else{
+        $user_gender = "";
+      }            
+
+$check_before_add = wbtm_get_order_seat_check($bus_id,$order_id,$_seats,$b_time,$j_date);
+if($check_before_add==0){
+
+    $table_name = $wpdb->prefix . 'wbtm_bus_booking_list';
+    $add_datetime = date("Y-m-d h:i:s");
+      $wpdb->insert( 
+        $table_name, 
+        array( 
+            'order_id'        => $order_id, 
+            'bus_id'          => $bus_id,
+            'user_id'         => $user_id,
+            'boarding_point'  => $start,
+            'droping_point'   => $end,
+            'user_name'       => $user_name,
+            'user_email'      => $user_email,
+            'user_phone'      => $user_phone,
+            'user_gender'     => $user_gender,
+            'user_address'    => $user_address,
+            'bus_start'       => $b_time,
+            'user_start'      => $j_time,
+            'seat'            => $_seats,
+            'journey_date'    => $j_date,
+            'booking_date'    => $add_datetime,
+            'status'          => 1,
+            'ticket_status'   => 1
+        ), 
+        array( 
+            '%d', 
+            '%d',
+            '%d',
+            '%s',
+            '%s',
+            '%s',
+            '%s',
+            '%s',
+            '%s',
+            '%s',
+            '%s',
+            '%s',
+            '%s',
+            '%s',
+            '%s',
+            '%d',
+            '%d'
+        ) 
+     );
+    }
+    }
+    $counter++;
+  }
+
+
+  
+}
+
+
+if($order->has_status( 'cancelled' )) {
+    $status = 3;
+    $table_name = $wpdb->prefix . 'wbtm_bus_booking_list';
+    $wpdb->query( $wpdb->prepare("UPDATE $table_name 
+                SET status = %d 
+             WHERE order_id = %d
+             AND bus_id = %d",$status, $order_id, $bus_id)
+    );
+
+}
+
+
+
+if( $order->has_status( 'completed' )) {
+
+    $status = 2;
+    $table_name = $wpdb->prefix . 'wbtm_bus_booking_list';
+    $wpdb->query( $wpdb->prepare("UPDATE $table_name 
+                SET status = %d 
+             WHERE order_id = %d
+             AND bus_id = %d",$status, $order_id, $bus_id)
+    );
+
+}
+
+}
+  }
+
+function wptm_array_strip($string, $allowed_tags = NULL)
+{
+    if (is_array($string))
+    {
+        foreach ($string as $k => $v)
+        {
+            $string[$k] = wptm_array_strip($v, $allowed_tags);
+        }
+        return $string;
+    }
+    return strip_tags($string, $allowed_tags);
+}
+
+function wbtm_find_product_in_cart($id) {
+ 
+    $product_id = $id;
+    $in_cart = false;
+ 
+foreach( WC()->cart->get_cart() as $cart_item ) {
+   $product_in_cart = $cart_item['product_id'];
+   if ( $product_in_cart === $product_id ) $in_cart = true;
+}
+ 
+    if ( $in_cart ) {
+      return 'into-cart';
+    }else{
+      return 'not-in-cart';
+    }
+}
+
+
+
+
+}else{
+function wbtm_admin_notice_wc_not_active() {
+  $class = 'notice notice-error';
+  $message = __( 'Bus Ticket Booking with Seat Reservation Plugin is Dependent on WooCommerce, But currently WooCommerce is not Active. Please Active WooCommerce plugin first', 'wbtm_bus' );
+  printf( '<div class="%1$s"><p>%2$s</p></div>', esc_attr( $class ), esc_html( $message ) ); 
+}
+add_action( 'admin_notices', 'wbtm_admin_notice_wc_not_active' );
+}
+
+
+function wbtm_check_od_in_range($start_date, $end_date, $j_date){
+  // Convert to timestamp
+  $start_ts = strtotime($start_date);
+  $end_ts = strtotime($end_date);
+  $user_ts = strtotime($j_date);
+
+  // Check that user date is between start & end
+   if(($user_ts >= $start_ts) && ($user_ts <= $end_ts)){
+    return 'yes';
+   }else{
+    return 'no';
+   }
+}
