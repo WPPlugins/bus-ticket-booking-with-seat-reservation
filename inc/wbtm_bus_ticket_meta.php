@@ -280,6 +280,12 @@ function wbtm_bus_date_meta_box_cb($post){
   </table>
   <p><a id="add-faq-row" class="button" href="#">Add More Droping Point</a></p>
 
+
+<label for="show-details">
+  <input type="checkbox" name="show_boarding_points" value="yes" id="show-details" <?php if(array_key_exists('show_boarding_points', $values)){ if($values['show_boarding_points'][0]=='yes'){ echo 'Checked'; } } ?>> Don't Show Boarding and Dropping Points in Details Page.
+</label>
+
+
 <?php
 }else{
   echo "<div style='padding: 10px 0;text-align: center;background: #d23838;color: #fff;border: 5px solid #ff2d2d;padding: 5;font-size: 16px;display: block;margin: 20px;'>Please Enter some bus stops first. <a style='color:#fff' href='".get_admin_url()."edit-tags.php?taxonomy=wbtm_bus_stops&post_type=wbtm_bus'>Click here for bus stops</a></div>";
@@ -637,6 +643,7 @@ if($post){
     $od_thu                = strip_tags($_POST['od_thu']);
     $od_fri                = strip_tags($_POST['od_fri']);
     $od_sat                = strip_tags($_POST['od_sat']);
+    $show_boarding_points                = strip_tags($_POST['show_boarding_points']);
 
 
 
@@ -649,6 +656,7 @@ if($post){
     $update_wbtm_od_thu    = update_post_meta( $pid, 'od_Thu', $od_thu);
     $update_wbtm_od_fri    = update_post_meta( $pid, 'od_Fri', $od_fri);
     $update_wbtm_od_sat   = update_post_meta( $pid, 'od_Sat', $od_sat);
+    $update_wbtm_show_boarding_points   = update_post_meta( $pid, 'show_boarding_points', $show_boarding_points);
     
 }
 }

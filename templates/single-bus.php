@@ -39,6 +39,8 @@ if($seat_column==4){
                 <?php the_content(); ?>
                 <p><strong>Bus No:</strong> <?php echo get_post_meta(get_the_id(),'wbtm_bus_no',true); ?></p>
                 <p><strong>Total Seat:</strong> <?php echo get_post_meta(get_the_id(),'wbtm_total_seat',true); ?> </p>
+
+<?php  if($bus_meta['show_boarding_points'][0]!='yes'){ ?>
                 <div class="bus-route-details">
                     <div class="bus-route-list">
                         <h6>Boarding Points</h6>
@@ -67,6 +69,10 @@ if($seat_column==4){
                         </ul>                        
                     </div>
                 </div>
+
+<?php } ?>
+
+
             </div>
         </div>
 <div class="bus-single-search-form">
@@ -90,7 +96,7 @@ if(isset($_GET['bus_end_route'])){
                     <select name="bus_start_route" id="boarding_point" required>
                             <option value="">Select Boarding Point</option>
                         <?php 
-                            foreach ($start_stops as $_start_stops) {
+                            foreach ($wbtm_bus_bp_stops as $_start_stops) {
                                 # code...
                                 ?>
                                 <option name="<?php echo $brs = $_start_stops['wbtm_bus_bp_stops_name']; ?>" <?php if($brs==$bus_start){ echo 'selected'; } ?>><?php echo $_start_stops['wbtm_bus_bp_stops_name']; ?></option>
@@ -102,11 +108,11 @@ if(isset($_GET['bus_end_route'])){
         </li>
         <li>
             <label for="drp_point">
-                Dropping Point
+                Drop Off Point
                     <select name="bus_end_route" id="drp_point" required>
-                        <option value="">Select Droping Point</option>
+                        <option value="">Select Drop Off Point</option>
                         <?php 
-                            foreach ($end_stops as $_end_stops) {
+                            foreach ($next_stops_arr as $_end_stops) {
                                 # code...
                                 ?>
                                 <option name="<?php echo $brd = $_end_stops['wbtm_bus_next_stops_name']; ?>" <?php if($brd==$bus_end){ echo 'selected'; } ?>><?php echo $_end_stops['wbtm_bus_next_stops_name']; ?></option>
