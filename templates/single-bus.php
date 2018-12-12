@@ -40,17 +40,24 @@ if($seat_column==4){
                 <p><strong>Bus No:</strong> <?php echo get_post_meta(get_the_id(),'wbtm_bus_no',true); ?></p>
                 <p><strong>Total Seat:</strong> <?php echo get_post_meta(get_the_id(),'wbtm_total_seat',true); ?> </p>
 
-<?php  if($bus_meta['show_boarding_points'][0]!='yes'){ ?>
+                <?php  
+                if($bus_meta['show_boarding_points'][0]!='yes'){ ?>
                 <div class="bus-route-details">
                     <div class="bus-route-list">
                         <h6>Boarding Points</h6>
                         <ul>
                             <?php
+
+
+
+
+
                             $start_stops = get_post_meta(get_the_id(),'wbtm_bus_bp_stops',true);
                             // print_r($start_stops);
                             foreach ($start_stops as $_start_stops) {
                                 # code...
                                 echo "<li>".$_start_stops['wbtm_bus_bp_stops_name']."</li>";
+                                $vatija[] = $_start_stops['wbtm_bus_bp_stops_name'];
                             }
                             ?>                            
                         </ul>
@@ -125,7 +132,7 @@ if(isset($_GET['bus_end_route'])){
         <li>
             <label for="j_date">
                 Select Journey Date
-                    <input type="text" id='j_date' name='j_date' class="text" value='<?php echo date('Y-m-d'); ?>' required>
+                    <input type="text" id='j_date' name='j_date' class="text" value='<?php echo $date; ?>' required>
             </label>
         </li>
         <li>
@@ -139,6 +146,31 @@ if(isset($_GET['bus_end_route'])){
 
         <div class="bus-seat-panel">
             <img src="<?php echo plugin_dir_url( __DIR__ ).'css/images/bus-top.png'; ?>">
+            <?php 
+            $numeric_seat = get_post_meta(get_the_id(),'wbtm_numeric_total_seat',true);
+            if($numeric_seat){
+            echo '<ul class="wbtm-numeric-bus-seat">';
+            for ($x = 1, $i = 3; $x <= $numeric_seat; $x++) {
+                $seat_name          = $x;
+                $get_seat_status    = wbtm_get_seat_status($seat_name,$date,get_the_id(),$start);
+                 if ($get_seat_status) {
+                    $seat_status        = $get_seat_status[0]->status;
+                }else{
+                    $seat_status =0; 
+            }
+            ?>
+            <li data='<?php echo $x; ?>-<?php echo $i; ?>'>
+            <?php if( $seat_status == 1 ) { ?> <span class="booked-seat"><?php echo $x; ?></span>
+            <?php } elseif($seat_status==2) { ?><span class="confirmed-seat"><?php echo $x; ?></span>
+            <?php } else { ?> <a data-seat='<?php echo $x; ?>' id='seat_<?php echo $x; ?>' data-sclass='Economic' class='seat_blank blank_seat'><?php echo $x; ?></a>
+            <?php } ?>
+            </li>
+            <?php
+             $i+=5;
+            }
+            echo '</ul>';
+            }else{
+            ?>
             <table class="bus-seats" width="300" border="1" style="width: 211px;border: 0px solid #ddd;">                            
                 <?php foreach ( $seat_row_arr as $seat_row ) { ?>
                     <tr class="seat_lists">
@@ -147,13 +179,16 @@ if(isset($_GET['bus_end_route'])){
 
                             $thez               = ($seat_col%$seat_style);
                             $seat_name          = $seat_row.$seat_col;
-                            $get_seat_status    = wbtm_get_seat_status($seat_name,$date,get_the_id(),$start);
+                             $get_seat_status    = wbtm_get_seat_status($seat_name,$date,get_the_id(),$start);
                             if ($get_seat_status) {
 
-                            $seat_status        = $get_seat_status[0]->status;
+                           $seat_status        = $get_seat_status[0]->status;
                         }else{
                            $seat_status =0; 
                         }
+
+
+
                         ?>                        
                         <td>
                             <?php if( $seat_status == 1 ) { ?> <span class="booked-seat"><?php echo $seat_name; ?></span>
@@ -168,6 +203,7 @@ if(isset($_GET['bus_end_route'])){
 
                 <?php } ?>  
             </table>
+        <?php } ?>
         </div>        
         <div class="bus-info-sec">
             <?php 

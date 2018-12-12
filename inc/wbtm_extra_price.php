@@ -97,6 +97,7 @@ $count_user = count($wbtm_user_name);
   $cart_item_data['wbtm_passenger_info'] = $user;
   $cart_item_data['wbtm_tp'] = $total_fare;
   $cart_item_data['wbtm_bus_id'] = $bus_id;
+  $cart_item_data['bus_id'] = $product_id;
   $cart_item_data['line_total'] = $total_fare;
   $cart_item_data['line_subtotal'] = $total_fare;
 
@@ -113,11 +114,13 @@ add_action( 'woocommerce_before_calculate_totals', 'wbtm_add_custom_price' );
 function wbtm_add_custom_price( $cart_object ) {
 
     foreach ( $cart_object->cart_contents as $key => $value ) {
+$eid = $value['bus_id'];
+if (get_post_type($eid) == 'wbtm_bus') {      
             $cp = $value['wbtm_tp'];
             $value['data']->set_price($cp);
             $new_price = $value['data']->get_price();
     }
-
+}
 }
 
 
@@ -150,14 +153,15 @@ add_filter( 'woocommerce_get_item_data', 'wbtm_display_custom_fields_text_cart',
 
 
 function wbtm_add_custom_fields_text_to_order_items( $item, $cart_item_key, $values, $order ) {
-
+$eid = $values['bus_id'];
+if (get_post_type($eid) == 'wbtm_bus') { 
 $wbtm_seats              = $values['wbtm_seats'];
 $wbtm_passenger_info     = $values['wbtm_passenger_info'];
 $wbtm_start_stops        = $values['wbtm_start_stops'];
 $wbtm_end_stops          = $values['wbtm_end_stops'];
 $wbtm_journey_date       = $values['wbtm_journey_date'];
 $wbtm_journey_time       = $values['wbtm_journey_time'];
-$wbtm_bus_start_time       = $values['wbtm_bus_time'];
+$wbtm_bus_start_time     = $values['wbtm_bus_time'];
 $wbtm_bus_id             = $values['wbtm_bus_id'];
 
 
@@ -167,16 +171,18 @@ foreach ( $wbtm_seats as $field ) {
   $seat .= $field['wbtm_seat_name'].",";
 } 
 // .$seat =0;
-$item->add_meta_data( __('Seats'),$seat);
-$item->add_meta_data( __('Start'),$wbtm_start_stops);
-$item->add_meta_data( __('End'),$wbtm_end_stops);
-$item->add_meta_data( __('Date'),$wbtm_journey_date);
-$item->add_meta_data( __('Time'),$wbtm_journey_time);
-$item->add_meta_data( __('_bus_id'),$wbtm_bus_id);
-$item->add_meta_data( __('_btime'),$wbtm_bus_start_time);
-$item->add_meta_data( __('_wbtm_passenger_info'),$wbtm_passenger_info);
+$item->add_meta_data('Seats',$seat);
+$item->add_meta_data('Start',$wbtm_start_stops);
+$item->add_meta_data('End',$wbtm_end_stops);
+$item->add_meta_data('Date',$wbtm_journey_date);
+$item->add_meta_data('Time',$wbtm_journey_time);
+$item->add_meta_data('_bus_id',$wbtm_bus_id);
+$item->add_meta_data('_btime',$wbtm_bus_start_time);
+$item->add_meta_data('_wbtm_passenger_info',$wbtm_passenger_info);
 
 
+}
 
+$item->add_meta_data('_wbtm_bus_id',$eid);
 }
 add_action( 'woocommerce_checkout_create_order_line_item', 'wbtm_add_custom_fields_text_to_order_items', 10, 4 );

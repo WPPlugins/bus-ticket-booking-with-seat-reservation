@@ -1,10 +1,9 @@
-
 <?php
 /**
 * Plugin Name: Bus Ticket Booking with Seat Reservation
 * Plugin URI: http://mage-people.com
 * Description: A Complete Bus Ticketig System for WordPress & WooCommerce
-* Version: 1.2.2
+* Version: 1.2.8
 * Author: MagePeople Team
 * Author URI: http://www.mage-people.com/
 */
@@ -22,7 +21,8 @@ global $wpdb;
     order_id int(9) NOT NULL,  
     bus_id int(9) NOT NULL, 
     user_id int(9) NOT NULL, 
-    boarding_point varchar(55) NOT NULL, 
+    boarding_point varchar(55) NOT NULL,
+    next_stops text NOT NULL,      
     droping_point varchar(55) NOT NULL, 
     user_name varchar(55) NOT NULL, 
     user_email varchar(55) NOT NULL, 
@@ -86,12 +86,47 @@ $table_name = $wpdb->prefix."wbtm_bus_booking_list";
         }
         update_option( 'wbtm_update_db_once_01', 'completed' );
     }
+    if ( get_option( 'wbtm_update_db_once_02' ) != 'completed' ) {
+
+                 
+        $table = $wpdb->prefix."wbtm_bus_booking_list";
+
+        $myCustomer = $wpdb->get_row( sprintf("SELECT * FROM %s LIMIT 1", $table) );
+
+        if(!isset($myCustomer->next_stops)) {
+            $wpdb->query( sprintf( "ALTER TABLE %s ADD next_stops text NOT NULL AFTER boarding_point", $table) );
+        }
+        update_option( 'wbtm_update_db_once_02', 'completed' );
+    }    
 }
 add_action( 'admin_init', 'wbtm_update_databas_once' );
 
 
 
+function wbtm_get_all_stops_after_this($bus_id,$val,$end){
 
+    $start_stops = get_post_meta($bus_id,'wbtm_bus_bp_stops',true);
+    $all_stops = array();
+    foreach ($start_stops as $_start_stops) {
+    $all_stops[] = $_start_stops['wbtm_bus_bp_stops_name'];
+  }
+
+// $currentKey = array_search($val, $all_stops);
+// $nexts      = array_slice($all_stops, $currentKey + 1);
+// $pos        = array_search($val, $nexts);
+// $pos2       = array_search($end, $nexts);
+// unset($nexts[$pos]);
+// unset($nexts[$pos2]);
+
+// return $nexts;
+
+$pos        = array_search($val, $all_stops);
+$pos2       = array_search($end, $all_stops);
+unset($all_stops[$pos]);
+unset($all_stops[$pos2]);
+return $all_stops;
+
+}
 
 
 
@@ -554,7 +589,7 @@ function wbtm_bus_search_fileds($start,$end,$date,$r_date){
 function wbtm_get_seat_status($seat,$date,$bus_id,$start){
 global $wpdb;
   $table_name = $wpdb->prefix."wbtm_bus_booking_list";
-  $total_mobile_users = $wpdb->get_results( "SELECT status FROM $table_name WHERE seat='$seat' AND journey_date='$date' AND bus_id = $bus_id AND boarding_point ='$start' ORDER BY booking_id DESC Limit 1 " );
+  $total_mobile_users = $wpdb->get_results( "SELECT status FROM $table_name WHERE seat='$seat' AND journey_date='$date' AND bus_id = $bus_id AND ( boarding_point ='$start' OR next_stops LIKE '%$start%' ) ORDER BY booking_id DESC Limit 1 " );
   return $total_mobile_users;
 }
 
@@ -607,9 +642,13 @@ global $wpdb;
         $event_id = $product->ID;
         $item_id = $item_id;
     // $item_data = $item_values->get_data();
-  
+  $wbtm_bus_id             = wbtm_get_order_meta($item_id,'_wbtm_bus_id');
+if (get_post_type($wbtm_bus_id) == 'wbtm_bus') { 
+
+
 $user_id          = $order_meta['_customer_user'][0];
 $bus_id             = wbtm_get_order_meta($item_id,'_bus_id');
+
 
 if($order->has_status( 'processing' ) || $order->has_status( 'pending' ) || $order->has_status( 'on-hold' ) ) {
 
@@ -624,7 +663,7 @@ $b_time             = wbtm_get_order_meta($item_id,'_btime');
 $seats              = explode(",",$seat);
 $usr_inf            = unserialize($user_info_arr);
 $counter = 0;
-
+$next_stops     = maybe_serialize(wbtm_get_all_stops_after_this($bus_id,$start,$end));
 
 
   foreach ($seats as $_seats) {
@@ -668,6 +707,7 @@ if($check_before_add==0){
             'bus_id'          => $bus_id,
             'user_id'         => $user_id,
             'boarding_point'  => $start,
+            'next_stops'      => $next_stops,
             'droping_point'   => $end,
             'user_name'       => $user_name,
             'user_email'      => $user_email,
@@ -686,6 +726,7 @@ if($check_before_add==0){
             '%d', 
             '%d',
             '%d',
+            '%s',
             '%s',
             '%s',
             '%s',
@@ -736,7 +777,7 @@ if( $order->has_status( 'completed' )) {
     );
 
 }
-
+}
 }
   }
 

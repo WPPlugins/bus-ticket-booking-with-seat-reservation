@@ -24,7 +24,7 @@ function wbtm_add_admin_scripts( $hook ) {
     global $post;
     if ( $hook == 'post-new.php' || $hook == 'post.php' ) {
         if ( 'wbtm_bus' === $post->post_type ) { 
-             wp_enqueue_style('mep-jquery-ui-style',plugin_dir_url( __DIR__ ).'css/jquery-ui.css',array());
+             wp_enqueue_style('wbtm-jquery-ui-style',plugin_dir_url( __DIR__ ).'css/jquery-ui.css',array());
         
         }
     }

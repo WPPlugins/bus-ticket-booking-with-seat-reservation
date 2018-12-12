@@ -198,3 +198,7 @@ Attendee information form only available in premium version.
 = 1.2.0 =
 *Return Ticket & Operational Date feature added Seat Panel UI changes modified and some bug fixed - 28 Oct 2018*
 
+
+= 1.2.6 =
+*Seat booking major issue fixed. - 28 Nov 2018*
+

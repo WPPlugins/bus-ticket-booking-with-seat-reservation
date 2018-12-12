@@ -646,7 +646,7 @@ if($post){
     $show_boarding_points                = strip_tags($_POST['show_boarding_points']);
 
 
-
+    $update_virtual         = update_post_meta( $pid, '_virtual', 'yes');
     $update_wbtm_od_start   = update_post_meta( $pid, 'wbtm_od_start', $wbtm_od_start);
     $update_wbtm_od_end     = update_post_meta( $pid, 'wbtm_od_end', $wbtm_od_end);
     $update_wbtm_od_sun     = update_post_meta( $pid, 'od_Sun', $od_sun);
