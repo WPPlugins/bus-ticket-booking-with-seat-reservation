@@ -45,7 +45,7 @@ $term_id = get_queried_object()->term_id;
 		<li><strong>End at:</strong> <?php echo $end = $dp_arr[$total_dp]['wbtm_bus_next_stops_name'];; ?> </li>
 		<li><strong>Fare:</strong> <?php echo get_woocommerce_currency_symbol().wbtm_get_bus_price($start,$end, $price_arr); ?> </li>
 	</ul>
-	<a href="<?php the_permalink(); ?>" class='btn wbtm-bus-list-btn'>Book Now</a>
+	<a href="<?php the_permalink(); ?>" class='btn wbtm-bus-list-btn'><?php _e('Book Now','bus-ticket-booking-with-seat-reservation'); ?></a>
 </div>
 <?php
 }

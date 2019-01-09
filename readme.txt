@@ -202,3 +202,11 @@ Attendee information form only available in premium version.
 = 1.2.6 =
 *Seat booking major issue fixed. - 28 Nov 2018*
 
+
+= 1.3.1 =
+* Update List:
+==> Translation Ready.
+==> Bangla Language added
+==> Offday issue fixed in Details Page
+. - 17 Dec 2018*
+

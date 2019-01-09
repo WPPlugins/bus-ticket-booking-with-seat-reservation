@@ -138,10 +138,10 @@ echo "<ul class='event-custom-price'><li> Seat List:";
 }
 ?>
 </li>
-<li><?php _e('Journey Date:'); ?> <?php echo $cart_item['wbtm_journey_date']; ?></li>
-<li><?php _e('Journey Time:'); ?> <?php echo $cart_item['wbtm_journey_time']; ?></li>
-<li><?php _e('Boarding Point:'); ?> <?php echo $cart_item['wbtm_start_stops']; ?></li>
-<li><?php _e('Dropping Point:'); ?> <?php echo $cart_item['wbtm_end_stops']; ?></li>
+<li><?php _e('Journey Date:','bus-ticket-booking-with-seat-reservation'); ?> <?php echo $cart_item['wbtm_journey_date']; ?></li>
+<li><?php _e('Journey Time:','bus-ticket-booking-with-seat-reservation'); ?> <?php echo $cart_item['wbtm_journey_time']; ?></li>
+<li><?php _e('Boarding Point:','bus-ticket-booking-with-seat-reservation'); ?> <?php echo $cart_item['wbtm_start_stops']; ?></li>
+<li><?php _e('Dropping Point:','bus-ticket-booking-with-seat-reservation'); ?> <?php echo $cart_item['wbtm_end_stops']; ?></li>
 </ul>
 <?php
   return $item_data;

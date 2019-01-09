@@ -38,14 +38,14 @@ $term_id = get_queried_object()->term_id;
 	</div>
 	<h2><?php the_title(); ?></h2>
 	<ul>
-		<li><strong>Type:</strong> <?php echo $term[0]->name; ?></li>
-		<li><strong>Bus No:</strong> <?php echo get_post_meta(get_the_id(),'wbtm_bus_no',true); ?></li>
-		<li><strong>Total Seat:</strong> <?php echo get_post_meta(get_the_id(),'wbtm_total_seat',true); ?> </li>
-		<li><strong>Start From:</strong> <?php echo $start = $bp_arr[0]['wbtm_bus_bp_stops_name'];; ?> </li>
-		<li><strong>End at:</strong> <?php echo $end = $dp_arr[$total_dp]['wbtm_bus_next_stops_name'];; ?> </li>
-		<li><strong>Fare:</strong> <?php echo get_woocommerce_currency_symbol().wbtm_get_bus_price($start,$end, $price_arr); ?> </li>
+		<li><strong><?php _e('Type:','bus-ticket-booking-with-seat-reservation'); ?></strong> <?php echo $term[0]->name; ?></li>
+		<li><strong><?php _e('Bus No:','bus-ticket-booking-with-seat-reservation'); ?></strong> <?php echo get_post_meta(get_the_id(),'wbtm_bus_no',true); ?></li>
+		<li><strong><?php _e('Total Seat:','bus-ticket-booking-with-seat-reservation'); ?></strong> <?php echo get_post_meta(get_the_id(),'wbtm_total_seat',true); ?> </li>
+		<li><strong><?php _e('Start From:','bus-ticket-booking-with-seat-reservation'); ?></strong> <?php echo $start = $bp_arr[0]['wbtm_bus_bp_stops_name'];; ?> </li>
+		<li><strong><?php _e('End at:','bus-ticket-booking-with-seat-reservation'); ?></strong> <?php echo $end = $dp_arr[$total_dp]['wbtm_bus_next_stops_name'];; ?> </li>
+		<li><strong><?php _e('Fare:','bus-ticket-booking-with-seat-reservation'); ?></strong> <?php echo get_woocommerce_currency_symbol().wbtm_get_bus_price($start,$end, $price_arr); ?> </li>
 	</ul>
-	<a href="<?php the_permalink(); ?>" class='btn wbtm-bus-list-btn'>Book Now</a>
+	<a href="<?php the_permalink(); ?>" class='btn wbtm-bus-list-btn'><?php _e('Book Now','bus-ticket-booking-with-seat-reservation'); ?></a>
 </div>
 <?php
 }

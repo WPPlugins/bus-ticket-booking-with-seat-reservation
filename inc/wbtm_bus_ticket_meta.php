@@ -215,7 +215,7 @@ function wbtm_bus_date_meta_box_cb($post){
   <tr>
     <td align="center"><?php echo wbtm_get_next_bus_stops_list('wbtm_bus_bp_stops_name[]','wbtm_bus_bp_stops_name','wbtm_bus_bp_stops',$count); ?></td>
     <td align="center"><input type="text" data-clocklet name='wbtm_bus_bp_start_time[]' value="<?php if($field['wbtm_bus_bp_start_time'] != '') echo esc_attr( $field['wbtm_bus_bp_start_time'] ); ?>" class="text"></td>
-    <td align="center"><a class="button remove-faq-row" href="#">Remove</a></td>
+    <td align="center"><a class="button remove-faq-row" href="#"><?php _e('Remove','bus-ticket-booking-with-seat-reservation'); ?></a></td>
   </tr>
   <?php
   $count++;
@@ -229,11 +229,11 @@ function wbtm_bus_date_meta_box_cb($post){
   <tr class="empty-row-bp screen-reader-text">
     <td align="center"><?php echo wbtm_get_bus_stops_list('wbtm_bus_bp_stops_name[]'); ?></td>
     <td align="center"><input type="text" data-clocklet name='wbtm_bus_bp_start_time[]' value="" class="text"></td>
-    <td align="center"><a class="button remove-bp-row" href="#">Remove</a></td>
+    <td align="center"><a class="button remove-bp-row" href="#"><?php _e('Remove','bus-ticket-booking-with-seat-reservation'); ?></a></td>
   </tr>
   </tbody>
   </table>
-  <p><a id="add-bp-row" class="button" href="#">Add More Boarding Point</a></p>
+  <p><a id="add-bp-row" class="button" href="#"><?php _e('Add More Boarding Point','bus-ticket-booking-with-seat-reservation'); ?></a></p>
 
 
 
@@ -247,8 +247,8 @@ function wbtm_bus_date_meta_box_cb($post){
 
 <table id="repeatable-fieldset-faq-one" width="100%">
   <tr>
-    <th>Dropping Point</th>
-    <th>Time</th>
+    <th><?php _e('Dropping Point','bus-ticket-booking-with-seat-reservation'); ?></th>
+    <th><?php _e('Time','bus-ticket-booking-with-seat-reservation'); ?></th>
     <th></th>
   </tr>
   <tbody>
@@ -260,7 +260,7 @@ function wbtm_bus_date_meta_box_cb($post){
   <tr>
     <td align="center"><?php echo wbtm_get_next_bus_stops_list('wbtm_bus_next_stops_name[]','wbtm_bus_next_stops_name','wbtm_bus_next_stops',$coun); ?></td>
     <td align="center"><input type="text" data-clocklet name='wbtm_bus_next_end_time[]' value="<?php if($field['wbtm_bus_next_end_time'] != '') echo esc_attr( $field['wbtm_bus_next_end_time'] ); ?>" class="text"></td>
-    <td align="center"><a class="button remove-faq-row" href="#">Remove</a></td>
+    <td align="center"><a class="button remove-faq-row" href="#"><?php _e('Remove','bus-ticket-booking-with-seat-reservation'); ?></a></td>
   </tr>
   <?php
   $coun++;
@@ -274,15 +274,15 @@ function wbtm_bus_date_meta_box_cb($post){
   <tr class="empty-row-faq screen-reader-text">
     <td align="center"><?php echo wbtm_get_bus_stops_list('wbtm_bus_next_stops_name[]'); ?></td>
     <td align="center"><input type="text" data-clocklet name='wbtm_bus_next_end_time[]' value="" class="text"></td>
-    <td align="center"><a class="button remove-faq-row" href="#">Remove</a></td>
+    <td align="center"><a class="button remove-faq-row" href="#"><?php _e('Remove','bus-ticket-booking-with-seat-reservation'); ?></a></td>
   </tr>
   </tbody>
   </table>
-  <p><a id="add-faq-row" class="button" href="#">Add More Droping Point</a></p>
+  <p><a id="add-faq-row" class="button" href="#"><?php _e('Add More Droping Point','bus-ticket-booking-with-seat-reservation'); ?></a></p>
 
 
 <label for="show-details">
-  <input type="checkbox" name="show_boarding_points" value="yes" id="show-details" <?php if(array_key_exists('show_boarding_points', $values)){ if($values['show_boarding_points'][0]=='yes'){ echo 'Checked'; } } ?>> Don't Show Boarding and Dropping Points in Details Page.
+  <input type="checkbox" name="show_boarding_points" value="yes" id="show-details" <?php if(array_key_exists('show_boarding_points', $values)){ if($values['show_boarding_points'][0]=='yes'){ echo 'Checked'; } } ?>> <?php _e("Don't Show Boarding and Dropping Points in Details Page.","bus-ticket-booking-with-seat-reservation"); ?>
 </label>
 
 
@@ -336,9 +336,9 @@ function wbtm_bus_pricing_meta_box_cb($post){
 
 <table id="repeatable-fieldset-price-one" width="100%">
   <tr>
-    <th>Boarding Point</th>
-    <th>Dropping Point</th>
-    <th>Fare</th>
+    <th><?php _e('Boarding Point','bus-ticket-booking-with-seat-reservation'); ?></th>
+    <th><?php _e('Dropping Point','bus-ticket-booking-with-seat-reservation'); ?></th>
+    <th><?php _e('Fare','bus-ticket-booking-with-seat-reservation'); ?></th>
     <th></th>
   </tr>
   <tbody>
@@ -354,7 +354,7 @@ function wbtm_bus_pricing_meta_box_cb($post){
 
     <td><input type="number" name='wbtm_bus_price[]' value="<?php if($field['wbtm_bus_price'] != '') echo esc_attr( $field['wbtm_bus_price'] ); ?>" class="text"></td>
     
-    <td><a class="button remove-price-row" href="#">Remove</a></td>
+    <td><a class="button remove-price-row" href="#"><?php _e('Remove','bus-ticket-booking-with-seat-reservation'); ?></a></td>
   </tr>
   <?php
   $coun++;
@@ -369,11 +369,11 @@ function wbtm_bus_pricing_meta_box_cb($post){
     <td><?php echo wbtm_get_bus_stops_list('wbtm_bus_bp_price_stop[]'); ?></td>
     <td><?php echo wbtm_get_bus_stops_list('wbtm_bus_dp_price_stop[]'); ?></td>
     <td><input type="number" name='wbtm_bus_price[]' value="" class="text"></td>
-    <td><a class="button remove-price-row" href="#">Remove</a></td>
+    <td><a class="button remove-price-row" href="#"><?php _e('Remove','bus-ticket-booking-with-seat-reservation'); ?></a></td>
   </tr>
   </tbody>
   </table>
-  <p><a id="add-price-row" class="button" href="#">Add More Price</a></p>
+  <p><a id="add-price-row" class="button" href="#"><?php _e('Add More Price','bus-ticket-booking-with-seat-reservation'); ?></a></p>
 
 <?php
 }else{
@@ -601,25 +601,25 @@ Offday End date
 
 <div class='sec'>
   <label for='sun'>
-<input type="checkbox" id='sun' style="text-align: left;width: auto;"  name="od_sun" value='yes' <?php if(array_key_exists('od_Sun', $values)){ if($values['od_Sun'][0]=='yes'){ echo 'Checked'; } } ?>/> Sunday
+<input type="checkbox" id='sun' style="text-align: left;width: auto;"  name="od_sun" value='yes' <?php if(array_key_exists('od_Sun', $values)){ if($values['od_Sun'][0]=='yes'){ echo 'Checked'; } } ?>/> <?php _e('Sunday','bus-ticket-booking-with-seat-reservation'); ?>
 </label>
   <label for='mon'>
-<input type="checkbox" style="text-align: left;width: auto;"  name="od_mon" value='yes' id='mon' <?php if(array_key_exists('od_Mon', $values)){ if($values['od_Mon'][0]=='yes'){ echo 'Checked'; } } ?>> Monday
+<input type="checkbox" style="text-align: left;width: auto;"  name="od_mon" value='yes' id='mon' <?php if(array_key_exists('od_Mon', $values)){ if($values['od_Mon'][0]=='yes'){ echo 'Checked'; } } ?>> <?php _e('Monday','bus-ticket-booking-with-seat-reservation'); ?>
   </label>
   <label for='tue'>
-<input type="checkbox" style="text-align: left;width: auto;"  name="od_tue" value='yes' id='tue' <?php if(array_key_exists('od_Tue', $values)){ if($values['od_Tue'][0]=='yes'){ echo 'Checked'; } } ?>> Tuesday
+<input type="checkbox" style="text-align: left;width: auto;"  name="od_tue" value='yes' id='tue' <?php if(array_key_exists('od_Tue', $values)){ if($values['od_Tue'][0]=='yes'){ echo 'Checked'; } } ?>> <?php _e('Tuesday','bus-ticket-booking-with-seat-reservation'); ?>
   </label>
   <label for='wed'>
-<input type="checkbox" style="text-align: left;width: auto;"  name="od_wed" value='yes' id='wed' <?php if(array_key_exists('od_Wed', $values)){ if($values['od_Wed'][0]=='yes'){ echo 'Checked'; } } ?>> Wednesday
+<input type="checkbox" style="text-align: left;width: auto;"  name="od_wed" value='yes' id='wed' <?php if(array_key_exists('od_Wed', $values)){ if($values['od_Wed'][0]=='yes'){ echo 'Checked'; } } ?>> <?php _e('Wednesday','bus-ticket-booking-with-seat-reservation'); ?>
   </label>
   <label for='thu'>
-<input type="checkbox" style="text-align: left;width: auto;"  name="od_thu" value='yes' id='thu' <?php if(array_key_exists('od_Thu', $values)){ if($values['od_Thu'][0]=='yes'){ echo 'Checked'; } } ?>> Thursday
+<input type="checkbox" style="text-align: left;width: auto;"  name="od_thu" value='yes' id='thu' <?php if(array_key_exists('od_Thu', $values)){ if($values['od_Thu'][0]=='yes'){ echo 'Checked'; } } ?>> <?php _e('Thursday','bus-ticket-booking-with-seat-reservation'); ?>
   </label>
   <label for='fri'>
-<input type="checkbox" style="text-align: left;width: auto;"  name="od_fri" value='yes' id='fri' <?php if(array_key_exists('od_Fri', $values)){ if($values['od_Fri'][0]=='yes'){ echo 'Checked'; } } ?>> Friday
+<input type="checkbox" style="text-align: left;width: auto;"  name="od_fri" value='yes' id='fri' <?php if(array_key_exists('od_Fri', $values)){ if($values['od_Fri'][0]=='yes'){ echo 'Checked'; } } ?>> <?php _e('Friday','bus-ticket-booking-with-seat-reservation'); ?>
  </label>
   <label for='sat'>
-<input type="checkbox" style="text-align: left;width: auto;"  name="od_sat" value='yes' id='sat' <?php if(array_key_exists('od_Sat', $values)){ if($values['od_Sat'][0]=='yes'){ echo 'Checked'; } } ?>> Saturday
+<input type="checkbox" style="text-align: left;width: auto;"  name="od_sat" value='yes' id='sat' <?php if(array_key_exists('od_Sat', $values)){ if($values['od_Sat'][0]=='yes'){ echo 'Checked'; } } ?>> <?php _e('Saturday','bus-ticket-booking-with-seat-reservation'); ?>
 </label>
 </div>
 <?php

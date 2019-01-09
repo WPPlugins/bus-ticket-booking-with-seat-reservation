@@ -3,13 +3,23 @@
 * Plugin Name: Bus Ticket Booking with Seat Reservation
 * Plugin URI: http://mage-people.com
 * Description: A Complete Bus Ticketig System for WordPress & WooCommerce
-* Version: 1.2.8
+* Version: 1.3.1
 * Author: MagePeople Team
 * Author URI: http://www.mage-people.com/
-*/
+* Text Domain: bus-ticket-booking-with-seat-reservation
+* Domain Path: /languages/
+*/ 
 
 
 if ( ! defined( 'ABSPATH' ) ) { die; } // Cannot access pages directly.
+
+// Language Load
+add_action( 'init', 'wbtm_language_load');
+function wbtm_language_load(){
+    $plugin_dir = basename(dirname(__FILE__))."/languages/";
+    load_plugin_textdomain( 'bus-ticket-booking-with-seat-reservation', false, $plugin_dir );
+}
+
 
 // function to create passenger list table        
 function wbtm_booking_list_table_create() {
@@ -55,6 +65,10 @@ require_once(dirname(__FILE__) . "/inc/wbtm_bus_ticket_meta.php");
 require_once(dirname(__FILE__) . "/inc/wbtm_extra_price.php");
 require_once(dirname(__FILE__) . "/inc/wbtm_shortcode.php");
 require_once(dirname(__FILE__) . "/inc/wbtm_enque.php");
+
+
+
+
 
 
 /**
@@ -110,15 +124,6 @@ function wbtm_get_all_stops_after_this($bus_id,$val,$end){
     foreach ($start_stops as $_start_stops) {
     $all_stops[] = $_start_stops['wbtm_bus_bp_stops_name'];
   }
-
-// $currentKey = array_search($val, $all_stops);
-// $nexts      = array_slice($all_stops, $currentKey + 1);
-// $pos        = array_search($val, $nexts);
-// $pos2       = array_search($end, $nexts);
-// unset($nexts[$pos]);
-// unset($nexts[$pos2]);
-
-// return $nexts;
 
 $pos        = array_search($val, $all_stops);
 $pos2       = array_search($end, $all_stops);
@@ -463,7 +468,7 @@ if ( ! empty( $terms ) && ! is_wp_error( $terms ) ){
   ob_start();
   ?>
     <select name="<?php echo $name; ?>" class='seat_type select2'>
-      <option value="">Please Select</option>
+      <option value=""><?php _e('Please Select','bus-ticket-booking-with-seat-reservation'); ?></option>
       <?php
     foreach ( $terms as $term ) {
       ?>
@@ -498,7 +503,7 @@ if ( ! empty( $terms ) && ! is_wp_error( $terms ) ){
   ob_start();
   ?>
     <select name="<?php echo $name; ?>" class='seat_type select2'>
-      <option value="">Please Select</option>
+      <option value=""><?php _e('Please Select','bus-ticket-booking-with-seat-reservation'); ?></option>
       <?php
     foreach ( $terms as $term ) {
       ?>
@@ -557,28 +562,28 @@ function wbtm_bus_search_fileds($start,$end,$date,$r_date){
     <div class="search-fields">
       <div class="fields-li">
           <label>
-             <i class="fa fa-map-marker" aria-hidden="true"></i> Form
+             <i class="fa fa-map-marker" aria-hidden="true"></i> <?php _e('Form','bus-ticket-booking-with-seat-reservation'); ?>
           <?php echo wbtm_get_bus_route_list( 'bus_start_route', $start ); ?></label>
           </div>
       <div class="fields-li">
           <label>
-             <i class="fa fa-map-marker" aria-hidden="true"></i> To:
+             <i class="fa fa-map-marker" aria-hidden="true"></i> <?php _e('To:','bus-ticket-booking-with-seat-reservation'); ?>
           <?php echo wbtm_get_bus_route_list( 'bus_end_route', $end ); ?>
           </label>
           </div>
       <div class="fields-li">
           <label for='j_date'>
-            <i class="fa fa-calendar" aria-hidden="true"></i>  Date of Journey:
+            <i class="fa fa-calendar" aria-hidden="true"></i>  <?php _e('Date of Journey:','bus-ticket-booking-with-seat-reservation'); ?>
           <input type="text" id="j_date" name="j_date" value="<?php echo $date; ?>">
           </label>
           </div>
       <div class="fields-li">
           <label for='r_date'>
-            <i class="fa fa-calendar" aria-hidden="true"></i> Return Date:
+            <i class="fa fa-calendar" aria-hidden="true"></i> <?php _e('Return Date:','bus-ticket-booking-with-seat-reservation'); ?>
           <input type="text" id="r_date" name="r_date" value="<?php echo $r_date; ?>">
           </label>
       </div>          
-      <div class="fields-li"><button type="submit"><i class='fa fa-search'></i> Search Buses</button></div>
+      <div class="fields-li"><button type="submit"><i class='fa fa-search'></i> <?php _e('Search Buses','bus-ticket-booking-with-seat-reservation'); ?></button></div>
     </div>    
     <?php
     $content = ob_get_clean();
@@ -817,7 +822,7 @@ foreach( WC()->cart->get_cart() as $cart_item ) {
 }else{
 function wbtm_admin_notice_wc_not_active() {
   $class = 'notice notice-error';
-  $message = __( 'Bus Ticket Booking with Seat Reservation Plugin is Dependent on WooCommerce, But currently WooCommerce is not Active. Please Active WooCommerce plugin first', 'wbtm_bus' );
+  $message = __( 'Bus Ticket Booking with Seat Reservation Plugin is Dependent on WooCommerce, But currently WooCommerce is not Active. Please Active WooCommerce plugin first', 'bus-ticket-booking-with-seat-reservation' );
   printf( '<div class="%1$s"><p>%2$s</p></div>', esc_attr( $class ), esc_html( $message ) ); 
 }
 add_action( 'admin_notices', 'wbtm_admin_notice_wc_not_active' );
