@@ -210,3 +210,10 @@ Attendee information form only available in premium version.
 ==> Offday issue fixed in Details Page
 . - 17 Dec 2018*
 
+
+
+= 1.3.2 =
+* Update List:
+==> Search Table Heading issue fixed
+. - 09 Jan 2019*
+
