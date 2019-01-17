@@ -18,7 +18,9 @@ Bus Ticket Booking with Seat Reservation is a Bus booking Plugin for WordPress w
 This is one of the best and simple bus booking plugin in WordPress directory, Its used Woocommerce for making payment so Its freedom to use any payment gateway via WooCommerce. This plugin will run with Woocommerce but it will work as event post it will not take any effect on woocommerce products so if you want you can sale your product along with it.
 
 **Features:**
-
+-   Support Any Payment Method That support WooCommerce
+-   Intermediate bus route booking works with different Price
+-   Return booking also Possible
 -   Shortcode Powered
 -   Unlimited Bus
 -   Unlimited Category
@@ -28,7 +30,7 @@ This is one of the best and simple bus booking plugin in WordPress directory, It
 -   Open Source
 -   Responsive Design
 -   Developer Friendly
--   Based on Woo-commerce
+-   Based on Woocommerce
 -   Works with any standards compliant WordPress theme
 -   Plays well with other Plugins
 -   100% Customizable
@@ -87,6 +89,7 @@ There is a PRO Addon available for this plugin. Features are available in PRO Ad
 -   Bus Search Form Shortcode.
 -   Passenger Form, Select passenger form for particuar bus.
 -   Get Passenger List in Dashboard.
+-   Purchase Ticket from dashboard
 -   Filter Passenger List by Bus and Date.
 -   Create Tickt by Ticket pin in Dashboard.
 -   Successfully Purchased Ticket List in My Account Section in Frontend
@@ -143,6 +146,10 @@ Upload the Bus Ticket Booking with Seat Reservation to your blog, Activate it, t
 
 == Frequently Asked Questions ==
 
+= What kind of payment method works =
+Our plugin supports all type of the payment method available for WooCommerce. 
+
+
 = Is Bus Ticket Booking with Seat Reservation is Free? =
 Yes! This bus booking plugin is free, But some features are not free those available only on premium version. 
 
@@ -157,9 +164,10 @@ You have a page with page slug **/bus-search-list/** and use shortcode
 [wbtm-bus-search] if still search result not showing then re-save wordpress permalink settings. it should work.
 
 = What is difference now Premium version and Basic Version =
-Attendee information form only available in premium version. 
+Attendee information form, passenger booking from dashboard, customized email sent to customer, pdf tickets  only available in premium version. 
 
-
+= Do you offer customization =
+Yes We like to hear from our customer, If you want to add any customization or you need any new feature. you can send us email: magepeopleteam@gmail.com. our team will check and get back to you.
 
 
 
@@ -216,4 +224,9 @@ Attendee information form only available in premium version.
 * Update List:
 ==> Search Table Heading issue fixed
 . - 09 Jan 2019*
+
+= 1.3.3 =
+* Update List:
+==> Minor issue fixed
+. - 10 Jan 2019*
 

@@ -29,6 +29,7 @@ if($seat_column==4){
 }
     ?>
     <div class="wbtm-content-wrapper">
+        <?php do_action( 'woocommerce_before_single_product' ); ?>
         <div class="bus-details">
             <div class="bus-thumbnail">
                 <?php the_post_thumbnail('full'); ?>

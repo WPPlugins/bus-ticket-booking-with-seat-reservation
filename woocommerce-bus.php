@@ -3,7 +3,7 @@
 * Plugin Name: Bus Ticket Booking with Seat Reservation
 * Plugin URI: http://mage-people.com
 * Description: A Complete Bus Ticketig System for WordPress & WooCommerce
-* Version: 1.3.2
+* Version: 1.3.3
 * Author: MagePeople Team
 * Author URI: http://www.mage-people.com/
 * Text Domain: bus-ticket-booking-with-seat-reservation
@@ -622,7 +622,7 @@ global $wpdb;
 function wbtm_get_order_seat_check($bus_id,$order_id,$seat,$bus_start,$date){
   global $wpdb;
     $table_name = $wpdb->prefix."wbtm_bus_booking_list";
-  $total_mobile_users = $wpdb->get_var( "SELECT COUNT(booking_id) FROM $table_name WHERE bus_id=$bus_id AND order_id = $order_id AND seat ='$seat' AND bus_start = '$bus_start' AND journey_date='$date' AND status=1" );
+  $total_mobile_users = $wpdb->get_var( "SELECT COUNT(booking_id) FROM $table_name WHERE bus_id=$bus_id AND order_id = $order_id AND seat ='$seat' AND bus_start = '$bus_start' AND journey_date='$date'" );
   return $total_mobile_users;
 }
 
@@ -655,7 +655,7 @@ $user_id          = $order_meta['_customer_user'][0];
 $bus_id             = wbtm_get_order_meta($item_id,'_bus_id');
 
 
-if($order->has_status( 'processing' ) || $order->has_status( 'pending' ) || $order->has_status( 'on-hold' ) ) {
+
 
 $user_info_arr      = wbtm_get_order_meta($item_id,'_wbtm_passenger_info');
 $seat               = wbtm_get_order_meta($item_id,'Seats');
@@ -701,11 +701,11 @@ $next_stops     = maybe_serialize(wbtm_get_all_stops_after_this($bus_id,$start,$
       }            
 
 $check_before_add = wbtm_get_order_seat_check($bus_id,$order_id,$_seats,$b_time,$j_date);
-if($check_before_add==0){
+if($check_before_add == 0){
 
     $table_name = $wpdb->prefix . 'wbtm_bus_booking_list';
     $add_datetime = date("Y-m-d h:i:s");
-      $wpdb->insert( 
+     $bi = $wpdb->insert( 
         $table_name, 
         array( 
             'order_id'        => $order_id, 
@@ -724,7 +724,7 @@ if($check_before_add==0){
             'seat'            => $_seats,
             'journey_date'    => $j_date,
             'booking_date'    => $add_datetime,
-            'status'          => 1,
+            'status'          => 0,
             'ticket_status'   => 1
         ), 
         array( 
@@ -754,6 +754,32 @@ if($check_before_add==0){
   }
 
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+if($order->has_status( 'processing' ) || $order->has_status( 'pending' ) || $order->has_status( 'on-hold' ) ) {
+    $status = 1;
+    $table_name = $wpdb->prefix . 'wbtm_bus_booking_list';
+    $wpdb->query( $wpdb->prepare("UPDATE $table_name 
+                SET status = %d 
+             WHERE order_id = %d
+             AND bus_id = %d",$status, $order_id, $bus_id)
+    );
   
 }
 
