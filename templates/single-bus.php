@@ -153,8 +153,8 @@ if($oday !='yes'){
 
         <div class="bus-seat-panel">
             <img src="<?php echo plugin_dir_url( __DIR__ ).'css/images/bus-top.png'; ?>">
-            <?php 
-            $wbtm_numeric_seat_status = get_option('wbtm_numeric_seat');
+        <?php 
+        $wbtm_numeric_seat_status = get_option('wbtm_numeric_seat');
         if($wbtm_numeric_seat_status){
                     $numeric_seat_status = $wbtm_numeric_seat_status;
                 }else{
@@ -165,28 +165,8 @@ if($oday !='yes'){
         }else{
             $numeric_seat = '';
         }
-        // echo $numeric_seat;
             if($numeric_seat){
-            echo '<ul class="wbtm-numeric-bus-seat">';
-            for ($x = 1, $i = 3; $x <= $numeric_seat; $x++) {
-                $seat_name          = $x;
-                $get_seat_status    = wbtm_get_seat_status($seat_name,$date,get_the_id(),$start);
-                 if ($get_seat_status) {
-                    $seat_status        = $get_seat_status[0]->status;
-                }else{
-                    $seat_status =0; 
-            }
-            ?>
-            <li data='<?php echo $x; ?>-<?php echo $i; ?>'>
-            <?php if( $seat_status == 1 ) { ?> <span class="booked-seat"><?php echo $x; ?></span>
-            <?php } elseif($seat_status==2) { ?><span class="confirmed-seat"><?php echo $x; ?></span>
-            <?php } else { ?> <a data-seat='<?php echo $x; ?>' id='seat_<?php echo $x; ?>' data-sclass='Economic' class='seat_blank blank_seat'><?php echo $x; ?></a>
-            <?php } ?>
-            </li>
-            <?php
-             $i+=5;
-            }
-            echo '</ul>';
+                get_numeric_seat_plan($numeric_seat,$date);
             }else{
             ?>
             <table class="bus-seats" width="300" border="1" style="width: 211px;border: 0px solid #ddd;">                            
@@ -204,9 +184,6 @@ if($oday !='yes'){
                         }else{
                            $seat_status =0; 
                         }
-
-
-
                         ?>                        
                         <td>
                             <?php if( $seat_status == 1 ) { ?> <span class="booked-seat"><?php echo $seat_name; ?></span>

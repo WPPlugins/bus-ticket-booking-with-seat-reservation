@@ -119,7 +119,7 @@ if(isset($_GET['bus_start_route']) && ($_GET['bus_end_route']) && ($_GET['j_date
  <div class="selected_route">
      <strong><?php _e('Route','bus-ticket-booking-with-seat-reservation'); ?></strong>
     <?php printf( '<span>%s <i class="fa fa-long-arrow-right"></i> %s<span>', $start, $end ); ?> <strong><?php _e('Date:','bus-ticket-booking-with-seat-reservation'); ?></strong> <?php echo date('D, d M Y', strtotime($date)); ?> 
- </div>
+</div>
 <table class="bus-search-list">
     <thead>
         <tr>
@@ -172,20 +172,15 @@ if(isset($_GET['bus_start_route']) && ($_GET['bus_end_route']) && ($_GET['j_date
     $total_seat = $values['wbtm_total_seat'][0];
     $sold_seat = wbtm_get_available_seat(get_the_id(),$date);
     $available_seat = ($total_seat - $sold_seat);
-
-$price_arr = get_post_meta(get_the_id(),'wbtm_bus_prices',true);  
-
-
-
-$bus_bp_array = get_post_meta(get_the_id(),'wbtm_bus_bp_stops',true);
-$bus_dp_array = get_post_meta(get_the_id(),'wbtm_bus_next_stops',true); 
-$bp_time = wbtm_get_bus_start_time($start, $bus_bp_array);
-$dp_time = wbtm_get_bus_end_time($end, $bus_dp_array);
-
-$od_start_date  = get_post_meta(get_the_id(),'wbtm_od_start',true);  
-$od_end_date    = get_post_meta(get_the_id(),'wbtm_od_end',true);
-$od_range = wbtm_check_od_in_range($od_start_date, $od_end_date, $date);
-$oday           = get_post_meta(get_the_id(),$od_name,true);     
+    $price_arr = get_post_meta(get_the_id(),'wbtm_bus_prices',true);  
+    $bus_bp_array = get_post_meta(get_the_id(),'wbtm_bus_bp_stops',true);
+    $bus_dp_array = get_post_meta(get_the_id(),'wbtm_bus_next_stops',true); 
+    $bp_time = wbtm_get_bus_start_time($start, $bus_bp_array);
+    $dp_time = wbtm_get_bus_end_time($end, $bus_dp_array);
+    $od_start_date  = get_post_meta(get_the_id(),'wbtm_od_start',true);  
+    $od_end_date    = get_post_meta(get_the_id(),'wbtm_od_end',true);
+    $od_range = wbtm_check_od_in_range($od_start_date, $od_end_date, $date);
+    $oday           = get_post_meta(get_the_id(),$od_name,true);     
 if($od_range =='no'){
 if($oday !='yes'){
 ?>
@@ -204,48 +199,60 @@ if($oday !='yes'){
         </tr>
         <tr style='display: none;' class="admin-bus-details" id="admin-bus-details<?php echo get_the_id(); ?>">
             <td colspan="11">
-<?php
-    $bus_meta           = get_post_custom(get_the_id());
-    $seat_col           = $bus_meta['wbtm_seat_col'][0];
-    $seat_row           = $bus_meta['wbtm_seat_row'][0];
-    $next_stops_arr     =  get_post_meta(get_the_id(), 'wbtm_bus_next_stops', true);
-    $wbtm_bus_bp_stops  =  get_post_meta(get_the_id(), 'wbtm_bus_bp_stops', true);
-    $seat_col_arr       = explode(",",$seat_col);
-    $seat_row_arr       = explode(",",$seat_row);
-    $seat_column        = count($seat_col_arr);
-    $count              = 1;
-    // $fare   = $bus_meta['wbtm_bus_route_fare'][0];
+        <?php
+            $bus_meta           = get_post_custom(get_the_id());
+            $seat_col           = $bus_meta['wbtm_seat_col'][0];
+            $seat_row           = $bus_meta['wbtm_seat_row'][0];
+            $next_stops_arr     =  get_post_meta(get_the_id(), 'wbtm_bus_next_stops', true);
+            $wbtm_bus_bp_stops  =  get_post_meta(get_the_id(), 'wbtm_bus_bp_stops', true);
+            $seat_col_arr       = explode(",",$seat_col);
+            $seat_row_arr       = explode(",",$seat_row);
+            $seat_column        = count($seat_col_arr);
+            $count              = 1;
+            // $fare   = $bus_meta['wbtm_bus_route_fare'][0];
 
-    $start  = isset( $_GET['bus_start_route'] ) ? sanitize_text_field($_GET['bus_start_route']) : '';
-    $end    = isset( $_GET['bus_end_route'] ) ? sanitize_text_field($_GET['bus_end_route']) : '';
-    $date   = isset( $_GET['j_date'] ) ? sanitize_text_field($_GET['j_date']) : date('Y-m-d');
-$term = get_the_terms(get_the_id(),'wbtm_bus_cat');
-$price_arr = get_post_meta(get_the_id(),'wbtm_bus_prices',true);  
+            $start  = isset( $_GET['bus_start_route'] ) ? sanitize_text_field($_GET['bus_start_route']) : '';
+            $end    = isset( $_GET['bus_end_route'] ) ? sanitize_text_field($_GET['bus_end_route']) : '';
+            $date   = isset( $_GET['j_date'] ) ? sanitize_text_field($_GET['j_date']) : date('Y-m-d');
+            $term = get_the_terms(get_the_id(),'wbtm_bus_cat');
+            $price_arr = get_post_meta(get_the_id(),'wbtm_bus_prices',true);  
 
-if($seat_column==4){
-    $seat_style = 2;
-}elseif ($seat_column==3) {
-    # code...
-    $seat_style = 1;
-}else{
-    $seat_style = 999;
-}
+            if($seat_column==4){
+                $seat_style = 2;
+            }elseif ($seat_column==3) {
+                # code...
+                $seat_style = 1;
+            }else{
+                $seat_style = 999;
+            }
     ?>
 <div class="wbtm-content-wrappers">
     <div>
         <div class="bus-seat-panel">
             <img src="<?php echo plugin_dir_url( __DIR__ ).'css/images/bus-top.png'; ?>">
+        <?php 
+        $wbtm_numeric_seat_status = get_option('wbtm_numeric_seat');
+        if($wbtm_numeric_seat_status){
+                    $numeric_seat_status = $wbtm_numeric_seat_status;
+                }else{
+                     $numeric_seat_status = 'off';
+                }
+        if($numeric_seat_status=='on'){
+            $numeric_seat = get_post_meta(get_the_id(),'wbtm_numeric_total_seat',true);
+        }else{
+            $numeric_seat = '';
+        }
+        // echo $numeric_seat;
+            if($numeric_seat){
+                get_numeric_seat_plan_search($numeric_seat,$date);
+            }else{
+            ?>            
             <table class="bus-seats" width="300" border="1" style="width: 211px;
     border: 0px solid #ddd;">
-                
-                
                 <?php foreach ( $seat_row_arr as $seat_row ) { ?>
-        
                     <tr class="seat<?php echo get_the_id(); ?>_lists ">
-
                         <?php foreach ( $seat_col_arr as $seat_col ) {
-
-                            $thez               = ($seat_col%$seat_style);
+                            $thez               = (int)($seat_col%$seat_style);
                             $seat_name          = $seat_row.$seat_col;
                             $get_seat_status    = wbtm_get_seat_status($seat_name,$date,get_the_id(),$start);
                             if ($get_seat_status) {
@@ -254,29 +261,36 @@ if($seat_column==4){
                         }else{
                            $seat_status         = 0; 
                         }
-                        ?>
-                        
+                        ?>                        
                         <td>
                             <?php if( $seat_status == 1 ) { ?> <span class="booked-seat"><?php echo $seat_name; ?></span>
                             <?php } elseif($seat_status==2) { ?><span class="confirmed-seat"><?php echo $seat_name; ?></span>
                             <?php } else { ?> <a data-seat='<?php echo $seat_row.$seat_col; ?>' id='seat<?php echo get_the_id(); ?>_<?php echo $seat_row.$seat_col; ?>' data-sclass='Economic' class='seat<?php echo get_the_id(); ?>_blank blank_seat'><?php echo $seat_row.$seat_col; ?></a>
                             <?php } ?>
-                        </td>
-                        
+                        </td>                        
                         <?php if($seat_col==$seat_style){ echo "<td class='no-border empty-lane'></td>"; } ?>
                         <?php $count++;} ?>
                     </tr>
-
                 <?php } ?>  
             </table>
+       <?php } ?>            
         </div>
 
 
        <div class="bus-info-sec">
-            <?php 
-            $price_arr = get_post_meta(get_the_id(),'wbtm_bus_prices',true);
-            $fare = wbtm_get_bus_price($start,$end, $price_arr);
-            ?>
+
+
+
+
+
+
+<?php 
+$price_arr = get_post_meta(get_the_id(),'wbtm_bus_prices',true);
+$fare = wbtm_get_bus_price($start,$end, $price_arr);
+?>
+
+
+
             <form action="" method='post'>
                 <div class="top-search-section">                    
                     <div class="leaving-list">
@@ -684,6 +698,26 @@ if($seat_column==4){
     <div >
         <div class="bus-seat-panel">
             <img src="<?php echo plugin_dir_url( __DIR__ ).'css/images/bus-top.png'; ?>">
+        <?php 
+        $wbtm_numeric_seat_status = get_option('wbtm_numeric_seat');
+        if($wbtm_numeric_seat_status){
+                    $numeric_seat_status = $wbtm_numeric_seat_status;
+                }else{
+                     $numeric_seat_status = 'off';
+                }
+        if($numeric_seat_status=='on'){
+            $numeric_seat = get_post_meta(get_the_id(),'wbtm_numeric_total_seat',true);
+        }else{
+            $numeric_seat = '';
+        }
+        // echo $numeric_seat;
+            if($numeric_seat){
+                get_numeric_seat_plan_search($numeric_seat,$date);
+            }else{
+            ?> 
+
+
+
             <table class="bus-seats" width="300" border="1" style="width: 211px;
     border: 0px solid #ddd;">
                 
@@ -718,6 +752,7 @@ if($seat_column==4){
 
                 <?php } ?>  
             </table>
+             <?php } ?>  
         </div>
 
        <div class="bus-info-sec">
