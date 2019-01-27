@@ -3,7 +3,7 @@
 * Plugin Name: Bus Ticket Booking with Seat Reservation
 * Plugin URI: http://mage-people.com
 * Description: A Complete Bus Ticketig System for WordPress & WooCommerce
-* Version: 1.3.4
+* Version: 1.3.5
 * Author: MagePeople Team
 * Author URI: http://www.mage-people.com/
 * Text Domain: bus-ticket-booking-with-seat-reservation
@@ -577,14 +577,46 @@ function wbtm_bus_search_fileds($start,$end,$date,$r_date){
           <input type="text" id="j_date" name="j_date" value="<?php echo $date; ?>">
           </label>
           </div>
-      <div class="fields-li">
+      <div class="fields-li return-date-sec">
           <label for='r_date'>
             <i class="fa fa-calendar" aria-hidden="true"></i> <?php _e('Return Date:','bus-ticket-booking-with-seat-reservation'); ?>
           <input type="text" id="r_date" name="r_date" value="<?php echo $r_date; ?>">
           </label>
-      </div>          
-      <div class="fields-li"><button type="submit"><i class='fa fa-search'></i> <?php _e('Search Buses','bus-ticket-booking-with-seat-reservation'); ?></button></div>
-    </div>    
+      </div> 
+
+    <?php 
+      if(isset($_GET['bus-r'])){
+      $busr = strip_tags($_GET['bus-r']);
+      }else{
+      $busr = 'oneway';
+      }
+      ?>
+
+     <div class="fields-li">
+       <div class="search-radio-sec">
+          <label for="oneway"><input type="radio" <?php if($busr=='oneway'){ echo 'checked'; } ?> id='oneway' name="bus-r" value='oneway'> <?php _e('One Way','bus-booking-manager'); ?></label>
+          <label for="return_date"><input type="radio" <?php if($busr=='return'){ echo 'checked'; } ?> id='return_date' name="bus-r" value='return'> <?php _e('Return','bus-booking-manager'); ?></label>
+        </div>
+      <button type="submit"><i class='fa fa-search'></i> <?php _e('Search Buses','bus-ticket-booking-with-seat-reservation'); ?></button>
+      </div>
+    </div>
+ <script>
+      <?php if(isset($_GET['bus-r']) && $_GET['bus-r']=='oneway'){ ?>
+        jQuery('.return-date-sec').hide();
+      <?php }elseif(isset($_GET['bus-r']) && $_GET['bus-r']=='return'){ ?>
+        jQuery('.return-date-sec').show();
+      <?php }else{ ?>
+        jQuery('.return-date-sec').hide();
+      <?php } ?>
+        jQuery('#oneway').on('click', function () {
+          jQuery('.return-date-sec').hide();
+        }); 
+        jQuery('#return_date').on('click', function () {
+          jQuery('.return-date-sec').show();
+        });      
+    </script>  
+
+
     <?php
     $content = ob_get_clean();
     echo $content;

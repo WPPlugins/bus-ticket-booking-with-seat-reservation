@@ -531,6 +531,7 @@ a {}
 
 .wbtm-search-result-list table thead th {
     padding: 8px 0 !important;
+    text-align: center;
 }
 
 .wbtm-search-result-list table td {
@@ -725,6 +726,7 @@ span.available-seat {
     background: #c0830b;
     color: #fff;
     font-weight: bold;
+    text-align: center;
 }
 .view-seat-btn {
     background: #1172c1;
@@ -1025,4 +1027,24 @@ a.wbtm-button:hover {
     display: inline-block;
     border-radius: 3px;
     cursor: pointer;
+}
+.wbbm-single-search-form .fields-li .search-radio-sec label {
+    display: inline-block !important;
+    width: 30% !important;
+}
+.fields-li .search-radio-sec label {
+    display: inline-block !important;
+    width: 40% !important;
+}
+.wbtm-search-form-fields-sec .search-radio-sec input {
+    display: inline-block !important;
+    height: auto !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    width: auto !important;
+}
+.search-radio-sec input {
+    height: auto !important;
+    margin: 0 !important;
+    padding: 0 !important;
 }
