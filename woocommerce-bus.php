@@ -3,7 +3,7 @@
 * Plugin Name: Bus Ticket Booking with Seat Reservation
 * Plugin URI: http://mage-people.com
 * Description: A Complete Bus Ticketig System for WordPress & WooCommerce
-* Version: 1.3.5
+* Version: 1.4.1
 * Author: MagePeople Team
 * Author URI: http://www.mage-people.com/
 * Text Domain: bus-ticket-booking-with-seat-reservation
@@ -65,6 +65,7 @@ require_once(dirname(__FILE__) . "/inc/wbtm_bus_ticket_meta.php");
 require_once(dirname(__FILE__) . "/inc/wbtm_extra_price.php");
 require_once(dirname(__FILE__) . "/inc/wbtm_shortcode.php");
 require_once(dirname(__FILE__) . "/inc/wbtm_enque.php");
+require_once(dirname(__FILE__) . "/templates/seat-template/seat_plan.php");
 
 
 
@@ -562,7 +563,7 @@ function wbtm_bus_search_fileds($start,$end,$date,$r_date){
     <div class="search-fields">
       <div class="fields-li">
           <label>
-             <i class="fa fa-map-marker" aria-hidden="true"></i> <?php _e('Form','bus-ticket-booking-with-seat-reservation'); ?>
+             <i class="fa fa-map-marker" aria-hidden="true"></i> <?php _e('From','bus-ticket-booking-with-seat-reservation'); ?>
           <?php echo wbtm_get_bus_route_list( 'bus_start_route', $start ); ?></label>
           </div>
       <div class="fields-li">
@@ -899,4 +900,60 @@ function wbtm_check_od_in_range($start_date, $end_date, $j_date){
    }else{
     return 'no';
    }
+}
+
+
+
+function wbtm_get_seat_plan($current_plan){
+?>
+     <select name="seat_plan" id="webmenu">
+        <option value="seat_plan_1" <?php if($current_plan=='seat_plan_1'){ echo 'Selected'; } ?> data-image="<?php echo plugin_dir_url( __FILE__ ).'images/seat-panel-double.png'; ?>"></option>
+        <option value="seat_plan_2" <?php if($current_plan=='seat_plan_2'){ echo 'Selected'; } ?> data-image="<?php echo plugin_dir_url( __FILE__ ).'images/seat-panel-single-left.png'; ?>"></option>
+        <option value="seat_plan_3" <?php if($current_plan=='seat_plan_3'){ echo 'Selected'; } ?> data-image="<?php echo plugin_dir_url( __FILE__ ).'images/seat-panel-single-right.png'; ?>"></option>
+        <?php do_action('wbtm_after_seat_plan_dd'); ?>
+      </select>
+  <?php
+}
+
+
+function wbtm_get_driver_position($current_plan){
+?>
+      <select name="driver_seat_position">
+        <option <?php if($current_plan=='driver_left'){ echo 'Selected'; } ?> value="driver_left"><?php _e('Left','bus-ticket-booking-with-seat-reservation'); ?></option>
+        <option <?php if($current_plan=='driver_right'){ echo 'Selected'; } ?> value="driver_right"><?php _e('Right','bus-ticket-booking-with-seat-reservation'); ?></option>
+        <?php do_action('wbtm_after_driver_position_dd'); ?>
+      </select>
+  <?php
+}
+
+
+function wbtm_bus_seat_plan($current_plan,$start,$date){
+  if($current_plan=='seat_plan_1'){
+    wbtm_seat_plan_1($start,$date);
+  }
+  if($current_plan=='seat_plan_2'){
+    wbtm_seat_plan_2($start,$date);
+  }
+  if($current_plan=='seat_plan_3'){
+    wbtm_seat_plan_3($start,$date);
+  }
+}
+
+
+function wbtm_get_this_bus_seat_plan(){
+$current_plan = get_post_meta(get_the_id(),'seat_plan',true);
+$bus_meta           = get_post_custom(get_the_id());
+$seat_col           = $bus_meta['wbtm_seat_col'][0];
+$seat_col_arr       = explode(",",$seat_col);
+$seat_column        = count($seat_col_arr);
+if($current_plan){
+    $current_seat_plan = $current_plan;
+}else{
+  if($seat_column==4){
+    $current_seat_plan = 'seat_plan_1';
+  }else{
+    $current_seat_plan = 'seat_plan_2';
+  }
+  }
+  return $current_seat_plan;
 }

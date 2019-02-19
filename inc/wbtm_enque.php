@@ -9,10 +9,12 @@ function wbtm_bus_admin_scripts() {
     wp_enqueue_style('wbtm-clocklet-style',plugin_dir_url( __DIR__ ).'css/clocklet.css',array());
     wp_enqueue_style('mep-admin-style',plugin_dir_url( __DIR__ ).'css/admin_style.css',array());
     wp_enqueue_style('mep-jquery-ui-style',plugin_dir_url( __DIR__ ).'css/jquery-ui.css',array());    
+    wp_enqueue_style('wbtm-dropdown-image-style',plugin_dir_url( __DIR__ ).'css/dd.css',array());    
 
  wp_enqueue_script('wbtm-select2-lib',plugin_dir_url( __DIR__ ).'js/select2.full.min.js',array('jquery','jquery-ui-core'),1,true); 
 
  wp_enqueue_script('wbtm-clocklet-lib',plugin_dir_url( __DIR__ ).'js/clocklet.js',array('jquery','jquery-ui-core'),1,true);
+ wp_enqueue_script('jquery-image-dropdown-lib',plugin_dir_url( __DIR__ ).'js/jquery-dd.min.js',array('jquery','jquery-ui-core'),1,true);
     wp_enqueue_script('gmap-scripts',plugin_dir_url( __DIR__ ).'js/mkb-admin.js',array('jquery','jquery-ui-core'),1,true);
     wp_enqueue_style ('wbtm-select2-style-cdn',"https://cdnjs.cloudflare.com/ajax/libs/select2/4.0.6-rc.0/css/select2.min.css",null,1); 
        wp_enqueue_style ('font-awesome-css-cdn',"https://cdnjs.cloudflare.com/ajax/libs/font-awesome/4.4.0/css/font-awesome.min.css",null,1); 

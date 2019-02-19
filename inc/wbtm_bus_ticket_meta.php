@@ -50,54 +50,32 @@ function wbtm_bus_ticket_type() {
     </tr>
   </thead>
 </table>
-  
-  <table width="100%">
-  <tbody id="seat_panel">
-    
-
-<?php 
-if(array_key_exists('wbtm_seat_col', $values)){
-$seat_col = $values['wbtm_seat_col'][0];
+<style type="text/css">
+div#webmenu_msdd {
+    width: 250px!important;
+}
+</style>
+<table style="width: 100%;margin: 30px auto;">
+  <tr>
+    <th><?php _e('Driver Seat Position','bus-ticket-booking-with-seat-reservation'); ?></th><td>
+      <?php wbtm_get_driver_position($values['driver_seat_position'][0]); ?>
+    </td>
+    <th><?php _e('Seat Layout','bus-ticket-booking-with-seat-reservation'); ?></th>
+    <td>
+     <?php wbtm_get_seat_plan($values['seat_plan'][0]); ?>
+    </td>
+  </tr>  
+</table>
+<div style="margin: 30px;overflow: hidden;">
+<?php
+$current_plan = get_post_meta(get_the_id(),'seat_plan',true);
+if($current_plan){
+    $current_seat_plan = $current_plan;
 }else{
-  $seat_col = '';
+    $current_seat_plan = 'seat_plan_1';
 }
-
-if(array_key_exists('wbtm_seat_row', $values)){
-$seat_row = $values['wbtm_seat_row'][0];
-}else{
-$seat_row = '';
-}
-
-$seat_col_arr = explode(",",$seat_col);
-$seat_row_arr = explode(",",$seat_row);
-
-// print_r($seat_row_arr);
-
-
-foreach ($seat_row_arr as $seat_row) {
-
-  # code...echo
-  echo "<tr>";
-  foreach ($seat_col_arr as $seat_col) {
-    $seat_name = "wbtm_seat_".$seat_row.$seat_col;
-    $sean_name = $seat_row.$seat_col;
-    if(array_key_exists($seat_name, $values)){
-    $sv_seat_name =$values[$seat_name][0];
-  }else{
-$sv_seat_name ='';
-    }
-
-    if($sv_seat_name){ $sean_name = $sv_seat_name; }else{ $sean_name = $seat_row.$seat_col; }
-    
-    $seat_type_name = "wbtm_seat_type_".$seat_row.$seat_col;
-    echo "<td><input type='hidden' name='$seat_row$seat_col' value='$seat_row$seat_col'/><span class='seat_name'>".$sean_name."</span></td>";
-  }
-  echo "</tr>";
-}
-?>
-  </tbody>
-  </table>
-  <?php
+wbtm_bus_seat_plan(wbtm_get_this_bus_seat_plan(),'','');
+echo "</div>";
 }
 
 
@@ -628,7 +606,7 @@ Offday End date
 
 add_action('save_post','wbtm_bus_od_info_save');
 function wbtm_bus_od_info_save($post_id){
-    global $post; 
+global $post; 
 if($post){    
     $pid = $post->ID;
     if ($post->post_type != 'wbtm_bus'){
@@ -643,7 +621,10 @@ if($post){
     $od_thu                = strip_tags($_POST['od_thu']);
     $od_fri                = strip_tags($_POST['od_fri']);
     $od_sat                = strip_tags($_POST['od_sat']);
-    $show_boarding_points                = strip_tags($_POST['show_boarding_points']);
+    $show_boarding_points  = strip_tags($_POST['show_boarding_points']);
+
+    $driver_seat_position  = strip_tags($_POST['driver_seat_position']);
+    $seat_plan             = strip_tags($_POST['seat_plan']);
 
 
     $update_virtual         = update_post_meta( $pid, '_virtual', 'yes');
@@ -652,10 +633,14 @@ if($post){
     $update_wbtm_od_sun     = update_post_meta( $pid, 'od_Sun', $od_sun);
     $update_wbtm_od_mon     = update_post_meta( $pid, 'od_Mon', $od_mon);
     $update_wbtm_od_tue     = update_post_meta( $pid, 'od_Tue', $od_tue);
-    $update_wbtm_od_wed    = update_post_meta( $pid, 'od_Wed', $od_wed);
-    $update_wbtm_od_thu    = update_post_meta( $pid, 'od_Thu', $od_thu);
-    $update_wbtm_od_fri    = update_post_meta( $pid, 'od_Fri', $od_fri);
-    $update_wbtm_od_sat   = update_post_meta( $pid, 'od_Sat', $od_sat);
+    $update_wbtm_od_wed     = update_post_meta( $pid, 'od_Wed', $od_wed);
+    $update_wbtm_od_thu     = update_post_meta( $pid, 'od_Thu', $od_thu);
+    $update_wbtm_od_fri     = update_post_meta( $pid, 'od_Fri', $od_fri);
+    $update_wbtm_od_sat     = update_post_meta( $pid, 'od_Sat', $od_sat);
+
+    $update_wbtm_driver_seat_position     = update_post_meta( $pid, 'driver_seat_position', $driver_seat_position);
+    $update_wbtm_seat_plan     = update_post_meta( $pid, 'seat_plan', $seat_plan);
+
     $update_wbtm_show_boarding_points   = update_post_meta( $pid, 'show_boarding_points', $show_boarding_points);
     
 }

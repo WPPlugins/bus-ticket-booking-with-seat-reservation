@@ -44,7 +44,7 @@ span.confirmed-seat {
 table.bus-seats tr td {
     border: 1px solid #ddd;
     text-align: center;
-    /* padding: 0; */
+     padding: 0; 
 }
 
 table.bus-seats tr td a {
@@ -79,13 +79,13 @@ a.seat_blank.seat_booked {
 }
 
 .bus-seat-panel {
-    width: 20%;
+    width: 30%;
     float: left;
     overflow: hidden;
 }
 
 .bus-info-sec {
-    width: 80%;
+    width: 70%;
     float: left;
     overflow: hidden;
 }
@@ -175,6 +175,7 @@ select.seat_type.select2,
     background: green;
     border: 0;
     color: #fff;
+        border-radius: 5px;
 }
 
 ul.search-li {
@@ -197,7 +198,8 @@ ul.search-li li button {
     background: green;
     border: 0;
     color: #fff;
-    margin-top: 25px;
+    margin-top: 20px;
+    border-radius: 5px;
 }
 
 .mep-user-info-sec {
@@ -542,7 +544,7 @@ a {}
     border-bottom: 1px solid #ddd;
 }
 .selected_route {
-    margin-top: 30px;
+    margin-top: 0px;
 }
 .wbtm-search-result-list {
     margin-top: 30px;
@@ -625,10 +627,11 @@ li.mobile-view-btn a {
     display: none;
 }
 
-input#j_date {
-    background: #fff;
-    border-color: #ccc;
-    border-radius: 0;
+input#j_date, input#r_date {
+background: #fff;
+    border: 1px solid #a0a0a0;
+    box-shadow: none;
+    border-radius: 5px;
 }
 
 

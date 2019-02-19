@@ -138,7 +138,7 @@ if(isset($_GET['bus_end_route'])){
     </form>    
 </div>
     <?php 
-    if( isset( $_GET['j_date'] ) ) { 
+if( isset( $_GET['j_date'] ) ) { 
 $date           = strip_tags($_GET['j_date']);
 $the_day        = date('D', strtotime($date));
 $od_name        = 'od_'.$the_day;
@@ -148,84 +148,32 @@ $od_range       = wbtm_check_od_in_range($od_start_date, $od_end_date, $date);
 $oday           = get_post_meta(get_the_id(),$od_name,true);     
 if($od_range =='no'){
 if($oday !='yes'){
-        ?>
+wbtm_bus_seat_plan(wbtm_get_this_bus_seat_plan(),$start,$date);
+?>
 
-
-        <div class="bus-seat-panel">
-            <img src="<?php echo plugin_dir_url( __DIR__ ).'css/images/bus-top.png'; ?>">
-        <?php 
-        $wbtm_numeric_seat_status = get_option('wbtm_numeric_seat');
-        if($wbtm_numeric_seat_status){
-                    $numeric_seat_status = $wbtm_numeric_seat_status;
-                }else{
-                     $numeric_seat_status = 'off';
-                }
-        if($numeric_seat_status=='on'){
-            $numeric_seat = get_post_meta(get_the_id(),'wbtm_numeric_total_seat',true);
-        }else{
-            $numeric_seat = '';
-        }
-            if($numeric_seat){
-                get_numeric_seat_plan($numeric_seat,$date);
-            }else{
-            ?>
-            <table class="bus-seats" width="300" border="1" style="width: 211px;border: 0px solid #ddd;">                            
-                <?php foreach ( $seat_row_arr as $seat_row ) { ?>
-                    <tr class="seat_lists">
-
-                        <?php foreach ( $seat_col_arr as $seat_col ) {
-
-                            $thez               = ($seat_col%$seat_style);
-                            $seat_name          = $seat_row.$seat_col;
-                             $get_seat_status    = wbtm_get_seat_status($seat_name,$date,get_the_id(),$start);
-                            if ($get_seat_status) {
-
-                           $seat_status        = $get_seat_status[0]->status;
-                        }else{
-                           $seat_status =0; 
-                        }
-                        ?>                        
-                        <td>
-                            <?php if( $seat_status == 1 ) { ?> <span class="booked-seat"><?php echo $seat_name; ?></span>
-                            <?php } elseif($seat_status==2) { ?><span class="confirmed-seat"><?php echo $seat_name; ?></span>
-                            <?php } else { ?> <a data-seat='<?php echo $seat_row.$seat_col; ?>' id='seat_<?php echo $seat_row.$seat_col; ?>' data-sclass='Economic' class='seat_blank blank_seat'><?php echo $seat_row.$seat_col; ?></a>
-                            <?php } ?>
-                        </td>
-                        
-                        <?php if($seat_col==$seat_style){ echo "<td class='no-border empty-lane'></td>"; } ?>
-                        <?php $count++;} ?>
-                    </tr>
-
-                <?php } ?>  
-            </table>
-        <?php } ?>
-        </div>        
-        <div class="bus-info-sec">
+       <div class="bus-info-sec wbtm-search-result-list ">
             <?php 
             $price_arr = get_post_meta(get_the_id(),'wbtm_bus_prices',true);
             $fare = wbtm_get_bus_price($start,$end, $price_arr);
             ?>
             <form action="" method='post'>
-                <div class="top-search-section">
-                    
-
+                <div class="top-search-section">                    
                     <div class="leaving-list">
-                         <input type="hidden"  name='journey_date' class="text" value='<?php echo $date; ?>'>
-                        <input type="hidden" name='start_stops' value="<?php echo $start; ?>" class="hidden">
+                        <input type="hidden"  name='journey_date' class="text" value='<?php echo $date; ?>'/>
+                        <input type="hidden" name='start_stops' value="<?php echo $start; ?>" class="hidden"/>
+                        <input type='hidden' value='<?php echo $end; ?>' name='end_stops'/>
                         <h6><?php _e('Route','bus-ticket-booking-with-seat-reservation'); ?></h6>
                         <div class="selected_route">
                             <?php printf( '<span>%s <i class="fa fa-long-arrow-right"></i> %s<span>', $start, $end ); ?>
-                            <input type='hidden' value='<?php echo $end; ?>' name='end_stops'/> (<?php echo get_woocommerce_currency_symbol(); ?><?php echo wbtm_get_bus_price($start,$end, $price_arr); ?>)
+                             (<?php echo get_woocommerce_currency_symbol(); ?><?php echo wbtm_get_bus_price($start,$end, $price_arr); ?>)
                         </div>
-                    </div>
-                    
+                    </div>                    
                     <div class="leaving-list">
-                        <h6><?php _e('Date','bus-ticket-booking-with-seat-reservation'); ?></h6>
+                        <h6>Date</h6>
                         <div class="selected_date">
                             <?php printf( '<span>%s</span>', date( 'jS F, Y', strtotime( $date ) ) ); ?>
                         </div>
                     </div>   
-
                     <div class="leaving-list">
                         <h6><?php _e('Start & Arrival Time','bus-ticket-booking-with-seat-reservation'); ?></h6>
                         <div class="selected_date">
@@ -236,27 +184,27 @@ if($oday !='yes'){
                                 $dp_time = wbtm_get_bus_end_time($end, $bus_dp_array);
                                 echo date('h:i A', strtotime($bp_time)).' <i class="fa fa-long-arrow-right"></i> '.date('h:i A', strtotime($dp_time));
                             ?>
-                        <input type="hidden" value="<?php echo date('h:i A', strtotime($bp_time)); ?>" name="user_start_time" id='user_start_time'>
+                        <input type="hidden" value="<?php echo date('h:i A', strtotime($bp_time)); ?>" name="user_start_time" id='user_start_time<?php echo get_the_id(); ?>'>
                         <input type="hidden" name="bus_start_time" value="<?php echo date('h:i A', strtotime($bp_time)); ?>" id='bus_start_time'>                            
                         </div>
                     </div>                                    
                 </div>
                 <div class="seat-selected-list-fare">
-                    <table class="selected-seat-list">
-                        <tr class='list_head'>
+                    <table class="selected-seat-list<?php echo get_the_id(); ?>">
+                        <tr class='list_head<?php echo get_the_id(); ?>'>
                             <th><?php _e('Seat No','bus-ticket-booking-with-seat-reservation'); ?></th>
                             <th><?php _e('Fare','bus-ticket-booking-with-seat-reservation'); ?></th>
                             <th><?php _e('Remove','bus-ticket-booking-with-seat-reservation'); ?></th>
                         </tr>
                         <tr>
-                            <td align="center"><?php _e('Total','bus-ticket-booking-with-seat-reservation'); ?> <span id='total_seat_booked'></span><input type="hidden" value="" id="tq" name='total_seat' class="number"/></td>
+                            <td align="center"><?php _e('Total','bus-ticket-booking-with-seat-reservation'); ?> <span id='total_seat<?php echo get_the_id(); ?>_booked'></span><input type="hidden" value="" id="tq<?php echo get_the_id(); ?>" name='total_seat' class="number"/></td>
                             
-                            <td align="center"><input type="hidden" name="total_fare" value="" id="tfi" class="number"/><span id="totalFare"></span></td><td></td>
+                            <td align="center"><input type="hidden" value="" id="tfi<?php echo get_the_id(); ?>" class="number"/><span id="totalFare<?php echo get_the_id(); ?>"></span></td><td></td>
                         </tr>
                     </table>
-                    <div id="divParent"></div>
+                    <div id="divParent<?php echo get_the_id(); ?>"></div>
                     <input type="hidden" name="bus_id" value="<?php echo get_the_id(); ?>">
-                    <button id='bus-booking-btn' type="submit" name="add-to-cart" value="<?php echo esc_attr(get_the_id()); ?>" class="single_add_to_cart_button button alt btn-mep-event-cart"><?php _e('Book Now','bus-ticket-booking-with-seat-reservation'); ?></button>
+                    <button id='bus-booking-btn<?php echo get_the_id(); ?>' type="submit" name="add-to-cart" value="<?php echo esc_attr(get_the_id()); ?>" class="single_add_to_cart_button button alt btn-mep-event-cart"><?php _e('Book Now','bus-ticket-booking-with-seat-reservation'); ?></button>
                 </div>
             </form>
         </div>
@@ -267,58 +215,60 @@ if($oday !='yes'){
 <script>
 jQuery(document).ready(function ($) {
 
-$('#bus-booking-btn').hide();
+$('#bus-booking-btn<?php echo get_the_id(); ?>').hide();
 
-    $(document).on('remove_selection', function( e, seatNumber ) {
+    $(document).on('remove_selection<?php echo get_the_id(); ?>', function( e, seatNumber ) {
 
-        $( '#selected_list_'    + seatNumber ).remove();
-        $( '#seat_'             + seatNumber ).removeClass('seat_booked');
+        $( '#selected_list<?php echo get_the_id(); ?>_'    + seatNumber ).remove();
+        $( '#seat<?php echo get_the_id(); ?>_'             + seatNumber ).removeClass('seat<?php echo get_the_id(); ?>_booked');
+        $( '#seat<?php echo get_the_id(); ?>_'             + seatNumber ).removeClass('seat_booked');
 
         wbt_calculate_total();
         wbt_update_passenger_form();
     })
 
-    $(document).on('click', '.seat_booked', function () {
-        // $( document.body ).trigger( 'remove_selection', [ $(this).data("seat") ] );
+    $(document).on('click', '.seat<?php echo get_the_id(); ?>_booked', function () {
+        // $( document.body ).trigger( 'remove_selection<?php echo get_the_id(); ?>', [ $(this).data("seat") ] );
     })
 
-    $(document).on('click', '.remove-seat-row', function () {
-        $( document.body ).trigger( 'remove_selection', [ $(this).data("seat") ] );
+    $(document).on('click', '.remove-seat-row<?php echo get_the_id(); ?>', function () {
+        $( document.body ).trigger( 'remove_selection<?php echo get_the_id(); ?>', [ $(this).data("seat") ] );
     });
 
-    jQuery('#start_stops').on('change', function () {
+    jQuery('#start_stops<?php echo get_the_id(); ?>').on('change', function () {
         var start_time = jQuery(this).find(':selected').data('start');
-        jQuery('#user_start_time').val(start_time);;
+        jQuery('#user_start_time<?php echo get_the_id(); ?>').val(start_time);;
     });
 
 
 
-    jQuery(".seat_blank").on('click', function () {
+    jQuery(".seat<?php echo get_the_id(); ?>_blank").on('click', function () {
 
-        if( $(this).hasClass('seat_booked') ) {
+        if( $(this).hasClass('seat<?php echo get_the_id(); ?>_booked') ) {
             
-            $( document.body ).trigger( 'remove_selection', [ $(this).data("seat") ] );
+            $( document.body ).trigger( 'remove_selection<?php echo get_the_id(); ?>', [ $(this).data("seat") ] );
             return;
         }
+        jQuery(this).addClass('seat<?php echo get_the_id(); ?>_booked');
         jQuery(this).addClass('seat_booked');
 
-        var seat_name   = jQuery(this).data("seat");
-        var seat_class  = jQuery(this).data("sclass");
+        var seat<?php echo get_the_id(); ?>_name   = jQuery(this).data("seat");
+        var seat<?php echo get_the_id(); ?>_class  = jQuery(this).data("sclass");
         var fare        = <?php echo $fare; ?>;
-        var foo         = "<tr id='selected_list_" + seat_name + "'><td align=center><input type='hidden' name='seat_name[]' value='" + seat_name + "'/>" + seat_name + "</td><td align=center><input type='hidden' name='bus_fare' value=" + fare + "><?php echo get_woocommerce_currency_symbol(); ?>" + fare + "</td><td align=center><a class='button remove-seat-row' data-seat='" + seat_name + "'>X</a></td></tr>";
+        var foo         = "<tr id='selected_list<?php echo get_the_id(); ?>_" + seat<?php echo get_the_id(); ?>_name + "'><td align=center><input type='hidden' name='seat_name[]' value='" + seat<?php echo get_the_id(); ?>_name + "'/>" + seat<?php echo get_the_id(); ?>_name + "</td><td align=center><input type='hidden' name='bus_fare<?php echo get_the_id(); ?>' value=" + fare + "><?php echo get_woocommerce_currency_symbol(); ?>" + fare + "</td><td align=center><a class='button remove-seat-row<?php echo get_the_id(); ?>' data-seat='" + seat<?php echo get_the_id(); ?>_name + "'>X</a></td></tr>";
         
-        jQuery(foo).insertAfter('.list_head');
+        jQuery(foo).insertAfter('.list_head<?php echo get_the_id(); ?>');
 
-        var total_fare  = jQuery('.bus_fare').val();
-        var rowCount    = jQuery('.selected-seat-list tr').length - 2;
+        var total_fare  = jQuery('.bus_fare<?php echo get_the_id(); ?>').val();
+        var rowCount    = jQuery('.selected-seat-list<?php echo get_the_id(); ?> tr').length - 2;
         var totalFare   = (rowCount * fare);
 
-        jQuery('#total_seat_booked').html(rowCount);
-        jQuery('#tq').val(rowCount);
-        jQuery('#totalFare').html("<?php echo get_woocommerce_currency_symbol(); ?>" + totalFare);
-        jQuery('#tfi').val(totalFare);
+        jQuery('#total_seat<?php echo get_the_id(); ?>_booked').html(rowCount);
+        jQuery('#tq<?php echo get_the_id(); ?>').val(rowCount);
+        jQuery('#totalFare<?php echo get_the_id(); ?>').html("<?php echo get_woocommerce_currency_symbol(); ?>" + totalFare);
+        jQuery('#tfi<?php echo get_the_id(); ?>').val("<?php echo get_woocommerce_currency_symbol(); ?>" + totalFare);
 if(totalFare>0){
-    jQuery('#bus-booking-btn').show();
+    jQuery('#bus-booking-btn<?php echo get_the_id(); ?>').show();
 
 }
 // alert(totalFare);
@@ -328,15 +278,15 @@ if(totalFare>0){
     function wbt_calculate_total(){
 
         var fare        = <?php echo $fare; ?>;
-        var rowCount    = jQuery('.selected-seat-list tr').length - 2;
+        var rowCount    = jQuery('.selected-seat-list<?php echo get_the_id(); ?> tr').length - 2;
         var totalFare   = (rowCount * fare);
 
-        jQuery('#total_seat_booked').html(rowCount);
-        jQuery('#tq').val(rowCount);
-        jQuery('#totalFare').html("<?php echo get_woocommerce_currency_symbol(); ?>" + totalFare);
-        jQuery('#tfi').val(totalFare);
+        jQuery('#total_seat<?php echo get_the_id(); ?>_booked').html(rowCount);
+        jQuery('#tq<?php echo get_the_id(); ?>').val(rowCount);
+        jQuery('#totalFare<?php echo get_the_id(); ?>').html("<?php echo get_woocommerce_currency_symbol(); ?>" + totalFare);
+        jQuery('#tfi<?php echo get_the_id(); ?>').val(totalFare);
 if(totalFare==0){
-    jQuery('#bus-booking-btn').hide();
+    jQuery('#bus-booking-btn<?php echo get_the_id(); ?>').hide();
 
 }
 // alert(totalFare);
@@ -344,17 +294,17 @@ if(totalFare==0){
 
     function wbt_update_passenger_form(){
 
-        var input       = jQuery('#tq').val() || 0;
-        var children    = jQuery('#divParent > div').size() || 0;
+        var input       = jQuery('#tq<?php echo get_the_id(); ?>').val() || 0;
+        var children    = jQuery('#divParent<?php echo get_the_id(); ?> > div').size() || 0;
 
         if (input < children) {
-            jQuery('#divParent').empty();
+            jQuery('#divParent<?php echo get_the_id(); ?>').empty();
             children = 0;
         }
 
         for (var i = children + 1; i <= input; i++) {
 
-            jQuery('#divParent').append(
+            jQuery('#divParent<?php echo get_the_id(); ?>').append(
                 jQuery('<div/>')
                 .attr("id", "newDiv" + i)
                 .html("<?php do_action('wbtm_reg_fields'); ?>")
@@ -362,10 +312,15 @@ if(totalFare==0){
         }
     }
 
-    jQuery('#tq').on('change', function () {
 
-    });
+
+jQuery( "#view_panel_<?php echo get_the_id(); ?>" ).click(function() {
+  jQuery( "#admin-bus-details<?php echo get_the_id(); ?>" ).slideToggle( "slow", function() {
+    // Animation complete.
+  });
+});
+
 
 });
-</script>
+</script> 
 <?php get_footer(); ?>

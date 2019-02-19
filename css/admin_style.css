@@ -253,7 +253,7 @@ select.seat_type.select2,
 }
 
 .fields-li input {
-    padding: 10px !important;
+    padding: 0px 10px !important;
     font-size: 16px;
 }
 
@@ -319,7 +319,7 @@ ul.search-li li button {
     border: 1px solid #ddd;
     padding: 20px;
     margin: 30px auto;
-   width: 800px;
+   width: 1010px;
 }
 .wbtm-search-form-sec.the_select .select2-container {
     display: block;
@@ -327,7 +327,6 @@ ul.search-li li button {
 }
 
 .wbtm-search-form-sec.the_select input {
-    display: block;
     width: auto;
     padding: 0;
     margin: 0 0 0 0;
@@ -343,6 +342,7 @@ ul.search-li li button {
 .wbtm-search-form-sec.the_select button {
     padding: 5px 18px;
     border-radius: 5px;
+    cursor: pointer;
 }
 ul.admin-bus-list li {
     border: 2px solid #666;
@@ -364,15 +364,23 @@ ul.admin-bus-list li .bus-name {
 }
 
 .bus-seat-panel {
-    width: 30%;
+    width: 33%;
     float: left;
     overflow: hidden;
 }
-
+.bus-seat-panel img {
+    margin-bottom: -4px;
+}
 .bus-info-sec {
-    width: 70%;
+    width: 60%;
     float: left;
     overflow: hidden;
+}
+.admin-bus-list .bus-name button{
+    background: green;
+    color: #fff;
+    padding: 5px;
+
 }
 
 .leaving-list {

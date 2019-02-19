@@ -18,26 +18,26 @@ Bus Ticket Booking with Seat Reservation is a Bus booking Plugin for WordPress w
 This is one of the best and simple bus booking plugin in WordPress directory, Its used Woocommerce for making payment so Its freedom to use any payment gateway via WooCommerce. This plugin will run with Woocommerce but it will work as event post it will not take any effect on woocommerce products so if you want you can sale your product along with it.
 
 **Features:**
--   Support Any Payment Method That support WooCommerce
--   Intermediate bus route booking works with different Price
--   Return booking also Possible
--   Shortcode Powered
--   Unlimited Bus
--   Unlimited Category
--   Unlimited Boarding Point
--   Unlimited Dropping Point
--   Unlimited Pricing
--   Open Source
--   Responsive Design
--   Developer Friendly
--   Based on Woocommerce
--   Works with any standards compliant WordPress theme
--   Plays well with other Plugins
--   100% Customizable
--   Easy to modify templates
-- 	Template Override feature.
--   [Live Demo](https://demo.vaincode.com/bus-ticket/)
--   [Online Documentation](https://demo.vaincode.com/bus-ticket/documentation/)
+&#9989;  Support Any Payment Method That support WooCommerce
+&#9989;  Intermediate bus route booking works with different Price
+&#9989;  Return booking also Possible
+&#9989;  Shortcode Powered
+&#9989;  Unlimited Bus
+&#9989;  Unlimited Category
+&#9989;  Unlimited Boarding Point
+&#9989;  Unlimited Dropping Point
+&#9989;  Unlimited Pricing
+&#9989;  Open Source
+&#9989;  Responsive Design
+&#9989;  Developer Friendly
+&#9989;  Based on Woocommerce
+&#9989;  Works with any standards compliant WordPress theme
+&#9989;  Plays well with other Plugins
+&#9989;  100% Customizable
+&#9989;  Easy to modify templates
+&#9989;  Template Override feature.
+&#9989;  [Live Demo](https://demo.vaincode.com/bus-ticket/)
+&#9989;  [Online Documentation](https://demo.vaincode.com/bus-ticket/documentation/)
 
 
 
@@ -86,16 +86,16 @@ This shortcode will also print a bus search form but it will also show the searc
 
 There is a PRO Addon available for this plugin. Features are available in PRO Addon are below:
 
--   Bus Search Form Shortcode.
--   Passenger Form, Select passenger form for particuar bus.
--   Get Passenger List in Dashboard.
--   Purchase Ticket from dashboard
--   Filter Passenger List by Bus and Date.
--   Create Tickt by Ticket pin in Dashboard.
--   Successfully Purchased Ticket List in My Account Section in Frontend
--   [Buy PRO Addon](https://mage-people.com/product/addon-bus-ticket-booking-with-seat-reservation-pro/)
--   [Live Demo](https://demo.vaincode.com/bus-ticket/)
--   [Online Documentation](https://demo.vaincode.com/bus-ticket/documentation/)
+&#9989;  Bus Search Form Shortcode.
+&#9989;  Passenger Form, Select passenger form for particuar bus.
+&#9989;  Get Passenger List in Dashboard.
+&#9989;  Purchase Ticket from dashboard
+&#9989;  Filter Passenger List by Bus and Date.
+&#9989;  Create Tickt by Ticket pin in Dashboard.
+&#9989;  Successfully Purchased Ticket List in My Account Section in Frontend
+&#9989;  [Buy PRO Addon](https://mage-people.com/product/addon-bus-ticket-booking-with-seat-reservation-pro/)
+&#9989;  [Live Demo](https://demo.vaincode.com/bus-ticket/)
+&#9989;  [Online Documentation](https://demo.vaincode.com/bus-ticket/documentation/)
 
 
 
@@ -230,3 +230,9 @@ Yes We like to hear from our customer, If you want to add any customization or y
 ==> Minor issue fixed
 . - 10 Jan 2019*
 
+
+
+= 1.4.0 =
+* Update List:
+==> A Big Update With Seat Panel Template, Now 3 Free Seat Template added in this vesrion
+. - 27 Jan 2019*

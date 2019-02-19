@@ -228,69 +228,12 @@ if($oday !='yes'){
     ?>
 <div class="wbtm-content-wrappers">
     <div>
-        <div class="bus-seat-panel">
-            <img src="<?php echo plugin_dir_url( __DIR__ ).'css/images/bus-top.png'; ?>">
-        <?php 
-        $wbtm_numeric_seat_status = get_option('wbtm_numeric_seat');
-        if($wbtm_numeric_seat_status){
-                    $numeric_seat_status = $wbtm_numeric_seat_status;
-                }else{
-                     $numeric_seat_status = 'off';
-                }
-        if($numeric_seat_status=='on'){
-            $numeric_seat = get_post_meta(get_the_id(),'wbtm_numeric_total_seat',true);
-        }else{
-            $numeric_seat = '';
-        }
-        // echo $numeric_seat;
-            if($numeric_seat){
-                get_numeric_seat_plan_search($numeric_seat,$date);
-            }else{
-            ?>            
-            <table class="bus-seats" width="300" border="1" style="width: 211px;
-    border: 0px solid #ddd;">
-                <?php foreach ( $seat_row_arr as $seat_row ) { ?>
-                    <tr class="seat<?php echo get_the_id(); ?>_lists ">
-                        <?php foreach ( $seat_col_arr as $seat_col ) {
-                            $thez               = (int)($seat_col%$seat_style);
-                            $seat_name          = $seat_row.$seat_col;
-                            $get_seat_status    = wbtm_get_seat_status($seat_name,$date,get_the_id(),$start);
-                            if ($get_seat_status) {
-
-                            $seat_status        = $get_seat_status[0]->status;
-                        }else{
-                           $seat_status         = 0; 
-                        }
-                        ?>                        
-                        <td>
-                            <?php if( $seat_status == 1 ) { ?> <span class="booked-seat"><?php echo $seat_name; ?></span>
-                            <?php } elseif($seat_status==2) { ?><span class="confirmed-seat"><?php echo $seat_name; ?></span>
-                            <?php } else { ?> <a data-seat='<?php echo $seat_row.$seat_col; ?>' id='seat<?php echo get_the_id(); ?>_<?php echo $seat_row.$seat_col; ?>' data-sclass='Economic' class='seat<?php echo get_the_id(); ?>_blank blank_seat'><?php echo $seat_row.$seat_col; ?></a>
-                            <?php } ?>
-                        </td>                        
-                        <?php if($seat_col==$seat_style){ echo "<td class='no-border empty-lane'></td>"; } ?>
-                        <?php $count++;} ?>
-                    </tr>
-                <?php } ?>  
-            </table>
-       <?php } ?>            
-        </div>
-
-
+    <?php wbtm_bus_seat_plan(wbtm_get_this_bus_seat_plan(),$start,$date); ?>
        <div class="bus-info-sec">
-
-
-
-
-
-
-<?php 
-$price_arr = get_post_meta(get_the_id(),'wbtm_bus_prices',true);
-$fare = wbtm_get_bus_price($start,$end, $price_arr);
-?>
-
-
-
+            <?php 
+            $price_arr = get_post_meta(get_the_id(),'wbtm_bus_prices',true);
+            $fare = wbtm_get_bus_price($start,$end, $price_arr);
+            ?>
             <form action="" method='post'>
                 <div class="top-search-section">                    
                     <div class="leaving-list">
@@ -696,64 +639,7 @@ if($seat_column==4){
     ?>
 <div class="wbtm-content-wrappers">
     <div >
-        <div class="bus-seat-panel">
-            <img src="<?php echo plugin_dir_url( __DIR__ ).'css/images/bus-top.png'; ?>">
-        <?php 
-        $wbtm_numeric_seat_status = get_option('wbtm_numeric_seat');
-        if($wbtm_numeric_seat_status){
-                    $numeric_seat_status = $wbtm_numeric_seat_status;
-                }else{
-                     $numeric_seat_status = 'off';
-                }
-        if($numeric_seat_status=='on'){
-            $numeric_seat = get_post_meta(get_the_id(),'wbtm_numeric_total_seat',true);
-        }else{
-            $numeric_seat = '';
-        }
-        // echo $numeric_seat;
-            if($numeric_seat){
-                get_numeric_seat_plan_search($numeric_seat,$date);
-            }else{
-            ?> 
-
-
-
-            <table class="bus-seats" width="300" border="1" style="width: 211px;
-    border: 0px solid #ddd;">
-                
-                
-                <?php foreach ( $seat_row_arr as $seat_row ) { ?>
-        
-                    <tr class="seat<?php echo get_the_id(); ?>_lists ">
-
-                        <?php foreach ( $seat_col_arr as $seat_col ) {
-
-                            $thez               = ($seat_col%$seat_style);
-                            $seat_name          = $seat_row.$seat_col;
-                            $get_seat_status    = wbtm_get_seat_status($seat_name,$rdate,get_the_id(),$end);
-                            if ($get_seat_status) {
-
-                            $seat_status        = $get_seat_status[0]->status;
-                        }else{
-                           $seat_status         = 0; 
-                        }
-                        ?>
-                        
-                        <td>
-                            <?php if( $seat_status == 1 ) { ?> <span class="booked-seat"><?php echo $seat_name; ?></span>
-                            <?php } elseif($seat_status==2) { ?><span class="confirmed-seat"><?php echo $seat_name; ?></span>
-                            <?php } else { ?> <a data-seat='<?php echo $seat_row.$seat_col; ?>' id='seat<?php echo get_the_id(); ?>_<?php echo $seat_row.$seat_col; ?>' data-sclass='Economic' class='seat<?php echo get_the_id(); ?>_blank blank_seat'><?php echo $seat_row.$seat_col; ?></a>
-                            <?php } ?>
-                        </td>
-                        
-                        <?php if($seat_col==$seat_style){ echo "<td class='no-border empty-lane'></td>"; } ?>
-                        <?php $count++;} ?>
-                    </tr>
-
-                <?php } ?>  
-            </table>
-             <?php } ?>  
-        </div>
+    <?php wbtm_bus_seat_plan(wbtm_get_this_bus_seat_plan(),$end,$rdate); ?>
 
        <div class="bus-info-sec">
         <?php 
