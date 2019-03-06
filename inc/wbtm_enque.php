@@ -98,3 +98,10 @@ function wbtm_bus_enqueue_scripts() {
 
    wp_enqueue_style ('wbtm-select2-style-cdn',"https://cdnjs.cloudflare.com/ajax/libs/select2/4.0.6-rc.0/css/select2.min.css",null,1); 
 }
+
+
+function wbtm_ajax_call_url(){
+    wp_localize_script('jquery', 'wbtm_ajax', array( 'wbtm_ajaxurl' => admin_url( 'admin-ajax.php')));
+}
+add_action('admin_enqueue_scripts','wbtm_ajax_call_url');
+add_action('wp_enqueue_scripts','wbtm_ajax_call_url');

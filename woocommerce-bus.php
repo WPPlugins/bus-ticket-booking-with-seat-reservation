@@ -3,7 +3,7 @@
 * Plugin Name: Bus Ticket Booking with Seat Reservation
 * Plugin URI: http://mage-people.com
 * Description: A Complete Bus Ticketig System for WordPress & WooCommerce
-* Version: 1.4.1
+* Version: 1.5.3
 * Author: MagePeople Team
 * Author URI: http://www.mage-people.com/
 * Text Domain: bus-ticket-booking-with-seat-reservation
@@ -42,6 +42,7 @@ global $wpdb;
     bus_start varchar(55) NOT NULL, 
     user_start varchar(55) NOT NULL, 
     seat varchar(55) NOT NULL,
+    bus_fare int(9) NOT NULL DEFAULT 0,
     journey_date date DEFAULT '0000-00-00' NOT NULL,    
     booking_date datetime DEFAULT '0000-00-00 00:00:00' NOT NULL,    
     status int(1) NOT NULL,  
@@ -66,10 +67,6 @@ require_once(dirname(__FILE__) . "/inc/wbtm_extra_price.php");
 require_once(dirname(__FILE__) . "/inc/wbtm_shortcode.php");
 require_once(dirname(__FILE__) . "/inc/wbtm_enque.php");
 require_once(dirname(__FILE__) . "/templates/seat-template/seat_plan.php");
-
-
-
-
 
 
 /**
@@ -112,7 +109,32 @@ $table_name = $wpdb->prefix."wbtm_bus_booking_list";
             $wpdb->query( sprintf( "ALTER TABLE %s ADD next_stops text NOT NULL AFTER boarding_point", $table) );
         }
         update_option( 'wbtm_update_db_once_02', 'completed' );
-    }    
+    } 
+
+if ( !empty(get_option( 'wbtm_update_db_once_15' )) && get_option( 'wbtm_update_db_once_15' ) != 'completed' ) {  
+        $table = $wpdb->prefix."wbtm_bus_booking_list";
+        $myCustomer = $wpdb->get_row( sprintf("SELECT * FROM %s LIMIT 1", $table) );
+        if(!isset($myCustomer->bus_fare)) {
+            $wpdb->query( sprintf( "ALTER TABLE %s ADD bus_fare INT NOT NULL DEFAULT 0 AFTER seat", $table) );
+        }
+
+  $sql = 'SELECT * FROM '.$table_name;
+  $q_results = $wpdb->get_results($sql) or die(mysql_error());
+  foreach( $q_results as $_result ) {
+     $price_arr = get_post_meta($_result->bus_id,'wbtm_bus_prices',true);
+     $start = $_result->boarding_point;
+     $end = $_result->droping_point;
+     $booking_id = $_result->booking_id;
+     $price = wbtm_get_bus_price($start,$end, $price_arr);
+
+     $wpdb->query( $wpdb->prepare("UPDATE $table_name 
+                SET bus_fare = %d 
+             WHERE booking_id = %d",$price, $booking_id)
+     );
+  }
+update_option( 'wbtm_update_db_once_15', 'completed' );
+
+}  
 }
 add_action( 'admin_init', 'wbtm_update_databas_once' );
 
@@ -684,12 +706,8 @@ global $wpdb;
 if (get_post_type($wbtm_bus_id) == 'wbtm_bus') { 
 
 
-$user_id          = $order_meta['_customer_user'][0];
+$user_id            = $order_meta['_customer_user'][0];
 $bus_id             = wbtm_get_order_meta($item_id,'_bus_id');
-
-
-
-
 $user_info_arr      = wbtm_get_order_meta($item_id,'_wbtm_passenger_info');
 $seat               = wbtm_get_order_meta($item_id,'Seats');
 $start              = wbtm_get_order_meta($item_id,'Start');
@@ -700,9 +718,10 @@ $bus_id             = wbtm_get_order_meta($item_id,'_bus_id');
 $b_time             = wbtm_get_order_meta($item_id,'_btime');
 $seats              = explode(",",$seat);
 $usr_inf            = unserialize($user_info_arr);
-$counter = 0;
-$next_stops     = maybe_serialize(wbtm_get_all_stops_after_this($bus_id,$start,$end));
-
+$counter            = 0;
+$next_stops         = maybe_serialize(wbtm_get_all_stops_after_this($bus_id,$start,$end));
+$price_arr          = get_post_meta($bus_id,'wbtm_bus_prices',true);
+$fare               = wbtm_get_bus_price($start,$end, $price_arr);
 
   foreach ($seats as $_seats) {
     if(!empty($_seats)){
@@ -755,6 +774,7 @@ if($check_before_add == 0){
             'bus_start'       => $b_time,
             'user_start'      => $j_time,
             'seat'            => $_seats,
+            'bus_fare'        => $fare,
             'journey_date'    => $j_date,
             'booking_date'    => $add_datetime,
             'status'          => 0,
@@ -775,6 +795,7 @@ if($check_before_add == 0){
             '%s',
             '%s',
             '%s',
+            '%d',            
             '%s',
             '%s',
             '%d',
@@ -928,6 +949,11 @@ function wbtm_get_driver_position($current_plan){
 
 
 function wbtm_bus_seat_plan($current_plan,$start,$date){
+
+  $global_plan = get_post_meta(get_the_id(),'wbtm_bus_seats_info',true);
+if(!empty($global_plan)){
+  wbtm_seat_global($start,$date);
+}else{
   if($current_plan=='seat_plan_1'){
     wbtm_seat_plan_1($start,$date);
   }
@@ -937,6 +963,9 @@ function wbtm_bus_seat_plan($current_plan,$start,$date){
   if($current_plan=='seat_plan_3'){
     wbtm_seat_plan_3($start,$date);
   }
+}
+
+
 }
 
 
@@ -957,3 +986,66 @@ if($current_plan){
   }
   return $current_seat_plan;
 }
+
+
+
+function wbtm_seat_plan(){
+  $seat_col = strip_tags($_POST['seat_col']);
+  $seat_row = strip_tags($_POST['seat_row']);
+?>
+
+<div>
+<script type="text/javascript">
+  jQuery(document).ready(function( $ ){
+    $( '#add-seat-row' ).on('click', function() {
+      var row = $( '.empty-row-seat.screen-reader-text' ).clone(true);
+      row.removeClass( 'empty-row-seat screen-reader-text' );
+      row.insertBefore( '#repeatable-fieldset-seat-one tbody>tr:last' );
+      var qtt = parseInt($('#seat_rows').val(), 10);
+      $('#seat_rows').val(qtt+1);
+      return false;
+    });    
+    $( '.remove-seat-row' ).on('click', function() {
+      $(this).parents('tr').remove();
+      var qtt = parseInt($('#seat_rows').val(), 10);
+      $('#seat_rows').val(qtt-1);
+      return false;
+    });
+  });
+</script>
+<table id="repeatable-fieldset-seat-one" width="100%">
+  <tbody>
+    <?php
+    for ($x = 1; $x <= $seat_row; $x++) {
+    ?>
+    <tr>
+    <?php
+    for ($row = 1; $row <= $seat_col; $row++) {
+    ?>
+      <td align="center"><input type="text" value="" name="seat<?php echo $row; ?>[]"  class="text"></td>
+    <?php } ?>
+          <td align="center"><a class="button remove-seat-row" href="#"><?php _e('Remove','bus-ticket-booking-with-seat-reservation'); ?></a>
+            <input type="hidden" name="bus_seat_panels[]">
+          </td>
+    </tr>
+    <?php
+    }
+   ?>
+    <!-- empty hidden one for jQuery -->
+    <tr class="empty-row-seat screen-reader-text">
+    <?php
+    for ($row = 1; $row <= $seat_col; $row++) {
+    ?>
+      <td align="center"><input type="text" value="" name="seat<?php echo $row; ?>[]"  class="text"></td>
+    <?php } ?>
+      <td align="center"><a class="button remove-seat-row" href="#"><?php _e('Remove','bus-ticket-booking-with-seat-reservation'); ?></a><input type="hidden" name="bus_seat_panels[]"></td>
+    </tr>
+  </tbody>
+</table>
+  <p><a id="add-seat-row" class="button" href="#"><?php _e('Add New Seat Row','bus-ticket-booking-with-seat-reservation'); ?></a></p>
+</div>
+<?php
+  die();
+}
+add_action('wp_ajax_wbtm_seat_plan', 'wbtm_seat_plan');
+add_action('wp_ajax_nopriv_wbtm_seat_plan', 'wbtm_seat_plan');

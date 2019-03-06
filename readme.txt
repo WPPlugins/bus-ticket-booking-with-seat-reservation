@@ -5,7 +5,7 @@ seat reservation for wordpress woocommerce
 Requires at least: 4.5
 Stable tag: trunk
 Version: 1.2.2
-Tested up to: 4.9
+Tested up to: 5.0
 WC requires at least: 3.0
 WC tested up to: 3.5.0
 Requires PHP: 5.6
@@ -236,3 +236,10 @@ Yes We like to hear from our customer, If you want to add any customization or y
 * Update List:
 ==> A Big Update With Seat Panel Template, Now 3 Free Seat Template added in this vesrion
 . - 27 Jan 2019*
+
+
+
+= 1.5.0 =
+* Update List:
+==> A Big Update With a Brand New Seat Panel System, Now You can create any type of seat plan.
+. - 19 Feb 2019*

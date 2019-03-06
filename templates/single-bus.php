@@ -13,11 +13,11 @@
     $count              = 1;
     // $fare   = $bus_meta['wbtm_bus_route_fare'][0];
 
-    $start          = isset( $_GET['bus_start_route'] ) ? sanitize_text_field($_GET['bus_start_route']) : '';
-    $end            = isset( $_GET['bus_end_route'] ) ? sanitize_text_field($_GET['bus_end_route']) : '';
-    $date           = isset( $_GET['j_date'] ) ? sanitize_text_field($_GET['j_date']) : date('Y-m-d');
-    $term           = get_the_terms(get_the_id(),'wbtm_bus_cat');
-    $price_arr      = get_post_meta(get_the_id(),'wbtm_bus_prices',true);  
+    $start     = isset( $_GET['bus_start_route'] ) ? sanitize_text_field($_GET['bus_start_route']) : '';
+    $end       = isset( $_GET['bus_end_route'] ) ? sanitize_text_field($_GET['bus_end_route']) : '';
+    $date      = isset( $_GET['j_date'] ) ? sanitize_text_field($_GET['j_date']) : date('Y-m-d');
+    $term      = get_the_terms(get_the_id(),'wbtm_bus_cat');
+    $price_arr = get_post_meta(get_the_id(),'wbtm_bus_prices',true);  
 
 if($seat_column==4){
     $seat_style = 2;
@@ -41,8 +41,9 @@ if($seat_column==4){
                 <p><strong><?php _e('Bus No:','bus-ticket-booking-with-seat-reservation'); ?></strong> <?php echo get_post_meta(get_the_id(),'wbtm_bus_no',true); ?></p>
                 <p><strong><?php _e('Total Seat:','bus-ticket-booking-with-seat-reservation'); ?></strong> <?php echo get_post_meta(get_the_id(),'wbtm_total_seat',true); ?> </p>
 
-                <?php  
-                if($bus_meta['show_boarding_points'][0]!='yes'){ ?>
+                <?php 
+                // if(array_key_exists('wbtm_seat_rows', $values) 
+                if(array_key_exists('wbtm_seat_rows', $bus_meta) && $bus_meta['show_boarding_points'][0]!='yes'){ ?>
                 <div class="bus-route-details">
                     <div class="bus-route-list">
                         <h6><?php _e('Boarding Points','bus-ticket-booking-with-seat-reservation'); ?></h6>
@@ -109,7 +110,7 @@ if(isset($_GET['bus_end_route'])){
                     </select>
             </label>            
         </li>
-        <li>
+        <li> 
             <label for="drp_point">
                 <?php _e('Drop Off Point','bus-ticket-booking-with-seat-reservation'); ?>
                     <select name="bus_end_route" id="drp_point" required>

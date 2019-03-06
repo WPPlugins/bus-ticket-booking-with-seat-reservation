@@ -47,7 +47,6 @@ function wbtm_seat_plan_1($start,$date){
                             $seat_name          = $seat_row.$seat_col;
                             $get_seat_status    = wbtm_get_seat_status($seat_name,$date,get_the_id(),$start);
                             if ($get_seat_status) {
-
                             $seat_status        = $get_seat_status[0]->status;
                         }else{
                            $seat_status         = 0; 
@@ -56,7 +55,9 @@ function wbtm_seat_plan_1($start,$date){
                         <td>
                             <?php if( $seat_status == 1 ) { ?> <span class="booked-seat"><?php echo $seat_name; ?></span>
                             <?php } elseif($seat_status==2) { ?><span class="confirmed-seat"><?php echo $seat_name; ?></span>
-                            <?php } else { ?> <a data-seat='<?php echo $seat_row.$seat_col; ?>' id='seat<?php echo get_the_id(); ?>_<?php echo $seat_row.$seat_col; ?>' data-sclass='Economic' class='seat<?php echo get_the_id(); ?>_blank blank_seat'><?php echo $seat_row.$seat_col; ?></a>
+                            <?php } else { ?> 
+
+                                <a data-seat='<?php echo $seat_row.$seat_col; ?>' id='seat<?php echo get_the_id(); ?>_<?php echo $seat_row.$seat_col; ?>' data-sclass='Economic' class='seat<?php echo get_the_id(); ?>_blank blank_seat'><?php echo $seat_row.$seat_col; ?></a>
                             <?php } ?>
                         </td>                        
                         <?php if($seat_col==$seat_style){ echo "<td class='no-border empty-lane'></td>"; } ?>

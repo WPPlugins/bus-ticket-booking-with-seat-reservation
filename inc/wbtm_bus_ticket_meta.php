@@ -29,58 +29,171 @@ add_action( 'admin_menu' , 'wbtm_remove_post_custom_fields' );
 
 function wbtm_bus_ticket_type() {
   global $post;
-  $values = get_post_custom( $post->ID );
-  ?>
-<table>
-    <thead>
-    <tr>
-      <td>
-        Seat Column
-        <input type="text" name="seat_column" value="<?php if(array_key_exists('wbtm_seat_col', $values)){ echo $values['wbtm_seat_col'][0]; } ?>" id='seat_column' class="">
-<p style="font-size: 12px;font-style: italic;">Please input how many seat column will be? Values must be comma separated. Example: 1,2,3</p>
-      </td>
-      <td>
-        Seat Row
-        <input type="text" name="seat_row" value="<?php if(array_key_exists('wbtm_seat_row', $values)){ echo $values['wbtm_seat_row'][0]; } ?>" id="seat_row">
-<p style="font-size: 12px;font-style: italic;">Please input how many seat Rows will be? Values must be comma separated. Example: A,B,C,D,E,F
-
-</p>
-      </td>
-      <!-- <td><button type="submit">Create Seat Panel</button></td> -->
-    </tr>
-  </thead>
-</table>
+  $values           = get_post_custom( $post->ID );
+  // $mep_bus_seat     = get_post_meta($post->ID, 'wbtm_bus_seat', true);
+?>
 <style type="text/css">
 div#webmenu_msdd {
     width: 250px!important;
 }
+table#repeatable-fieldset-seat-one tr td input {
+    width: auto;
+    min-width: 20px;
+    max-width: 60px;
+}
 </style>
 <table style="width: 100%;margin: 30px auto;">
   <tr>
-    <th><?php _e('Driver Seat Position','bus-ticket-booking-with-seat-reservation'); ?></th><td>
-      <?php wbtm_get_driver_position($values['driver_seat_position'][0]); ?>
-    </td>
-    <th><?php _e('Seat Layout','bus-ticket-booking-with-seat-reservation'); ?></th>
+    <th><?php _e('Driver Seat Position','bus-ticket-booking-with-seat-reservation'); ?></th>
     <td>
-     <?php wbtm_get_seat_plan($values['seat_plan'][0]); ?>
+      <?php 
+
+if(array_key_exists('driver_seat_position', $values)){
+  $position = $values['driver_seat_position'][0];
+}else{
+  $position = 'left';
+}
+      wbtm_get_driver_position($position); 
+?>
     </td>
+    <td>
+      <label><?php _e('Total Seat Columns','bus-ticket-booking-with-seat-reservation'); ?>
+        <input type="number" value='<?php if(array_key_exists('wbtm_seat_cols', $values)){ echo $values['wbtm_seat_cols'][0]; } ?>' name="seat_col" id='seat_col' style="width: 70px;" pattern="[1-9]*" inputmode="numeric"  min="0" max="">
+      </label>
+    </td>    
+    <td>
+      <label><?php _e('Total Seat Rows','bus-ticket-booking-with-seat-reservation'); ?>
+        <input type="number" value='<?php if(array_key_exists('wbtm_seat_rows', $values)){ echo $values['wbtm_seat_rows'][0]; } ?>' name="seat_rows" id='seat_rows' style="width: 70px;" pattern="[1-9]*" inputmode="numeric"  min="0" max="">
+      </label>
+    </td>
+    <td><button id="create_seat_plan"><?php _e('Create Seat Plan','bus-ticket-booking-with-seat-reservation'); ?></button></td>
   </tr>  
 </table>
-<div style="margin: 30px;overflow: hidden;">
+<div id="seat_result">
+  <?php  
+  if(array_key_exists('wbtm_bus_seats_info', $values)){  
+  $old        = $values['wbtm_bus_seats_info'][0]; 
+  $seatrows   = $values['wbtm_seat_rows'][0]; 
+  $seatcols   = $values['wbtm_seat_cols'][0]; 
+  $seats      = unserialize($old);
+// if($old){
+  ?>
+<script type="text/javascript">
+  jQuery(document).ready(function( $ ){
+    $( '#add-seat-row' ).on('click', function() {
+      var row = $( '.empty-row-seat.screen-reader-text' ).clone(true);
+      row.removeClass( 'empty-row-seat screen-reader-text' );
+      row.insertBefore( '#repeatable-fieldset-seat-one tbody>tr:last' );
+      var qtt = parseInt($('#seat_rows').val(), 10);
+      $('#seat_rows').val(qtt+1);
+      return false;
+    });    
+    $( '.remove-seat-row' ).on('click', function() {
+      $(this).parents('tr').remove();
+      var qtt = parseInt($('#seat_rows').val(), 10);
+      $('#seat_rows').val(qtt-1);
+      return false;
+    });
+  });
+</script>
+<table id="repeatable-fieldset-seat-one" width="100%">
+<tbody>
+<?php 
+foreach ($seats as $_seats) {
+?>
+    <tr>
+      <?php
+      for ($x=1; $x <=$seatcols; $x++){
+          $text_field_name = "seat" . $x;
+          ?>
+          <td align="center"><input type="text" value="<?php echo $_seats[$text_field_name]; ?>" name="<?php echo $text_field_name; ?>[]"  class="text"></td>
+          <?php
+      }
+      ?>
+          <td align="center"><a class="button remove-seat-row" href="#"><?php _e('Remove','bus-ticket-booking-with-seat-reservation'); ?></a>
+            <input type="hidden" name="bus_seat_panels[]">
+          </td>      
+    </tr>
+<?php } ?>
+    <!-- empty hidden one for jQuery -->
+    <tr class="empty-row-seat screen-reader-text">
+      <?php
+      for ($row = 1; $row <= $seatcols; $row++) {
+      ?>
+        <td align="center"><input type="text" value="" name="seat<?php echo $row; ?>[]"  class="text"></td>
+      <?php } ?>
+        <td align="center"><a class="button remove-seat-row" href="#"><?php _e('Remove','bus-ticket-booking-with-seat-reservation'); ?></a><input type="hidden" name="bus_seat_panels[]"></td>
+    </tr>
+  </tbody>
+</table>
+<p><a id="add-seat-row" class="button" href="#"><?php _e('Add New Seat Row','bus-ticket-booking-with-seat-reservation'); ?></a></p>
+<?php } ?>
+</div>
+<script type="text/javascript">
+  jQuery( "#create_seat_plan" ).click(function(e) {
+     e.preventDefault();
+     // alert('Yes');
+        seat_col        = jQuery("#seat_col").val().trim();
+        seat_row        = jQuery("#seat_rows").val().trim();       
+        jQuery.ajax({
+          type: 'POST',
+          url:wbtm_ajax.wbtm_ajaxurl,
+          data: {"action": "wbtm_seat_plan", "seat_col":seat_col, "seat_row":seat_row},
+        beforeSend: function(){
+            jQuery('#seat_result').html('<span class=search-text style="display:block;background:#ddd:color:#000:font-weight:bold;text-align:center">Creating Seat Plan...</span>');
+                },          
+        success: function(data)
+            { 
+              jQuery('#seat_result').html(data);
+            }
+          });
+         return false;
+      })
+</script>
 <?php
-$current_plan = get_post_meta(get_the_id(),'seat_plan',true);
-if($current_plan){
-    $current_seat_plan = $current_plan;
-}else{
-    $current_seat_plan = 'seat_plan_1';
-}
-wbtm_bus_seat_plan(wbtm_get_this_bus_seat_plan(),'','');
-echo "</div>";
 }
 
 
 
-add_action('save_post','wbtm_bus_seat_panel_info_meta_save');
+add_action('save_post','wbtm_bus_seat_panels_meta_save');
+function wbtm_bus_seat_panels_meta_save($post_id){
+    global $post; 
+    if($post){
+    $pid = $post->ID;
+    if ($post->post_type != 'wbtm_bus'){
+        return;
+    }
+    $seat_col             = strip_tags($_POST['seat_col']);
+    $seat_row             = strip_tags($_POST['seat_rows']);
+    $old = get_post_meta($post_id, 'wbtm_bus_seats_info', true);
+    $new = array();
+    $bus_seat_panels   = $_POST['bus_seat_panels'];
+    $count             = count( $bus_seat_panels )-2;
+    for ( $r = 0; $r <= $count; $r++ ) {
+        for ($x=1; $x <= $seat_col; $x++ ){
+            $text_field_name = "seat" . $x;         
+              $new[$r][$text_field_name] = stripslashes( strip_tags($_POST[$text_field_name][$r] ));
+        }
+    }
+  if (!empty($new) && $new != $old )
+    update_post_meta( $post_id, 'wbtm_bus_seats_info', $new );
+  elseif ( empty($new) && $old )
+    delete_post_meta( $post_id, 'wbtm_bus_seats_info', $old );
+
+  $update_seat_col      = update_post_meta( $pid, 'wbtm_seat_cols', $seat_col);
+  $update_seat_row      = update_post_meta( $pid, 'wbtm_seat_rows', $seat_row);
+  $driver_seat_position  = strip_tags($_POST['driver_seat_position']);
+  $update_wbtm_driver_seat_position     = update_post_meta( $pid, 'driver_seat_position', $driver_seat_position);
+  $update_seat_stock_status         = update_post_meta( $pid, '_sold_individually', 'yes');
+}
+
+
+
+
+
+}
+
+// add_action('save_post','wbtm_bus_seat_panel_info_meta_save');
 function wbtm_bus_seat_panel_info_meta_save($post_id){
     global $post; 
     if($post){
@@ -88,16 +201,20 @@ function wbtm_bus_seat_panel_info_meta_save($post_id){
     if ($post->post_type != 'wbtm_bus'){
         return;
     }
+
+    $seat_plan             = strip_tags($_POST['seat_plan']);
+
+    $update_wbtm_seat_plan     = update_post_meta( $pid, 'seat_plan', $seat_plan);    
     $seat_col             = strip_tags($_POST['seat_column']);
     $seat_row             = strip_tags($_POST['seat_row']);
-    $update_seat_col                    = update_post_meta( $pid, 'wbtm_seat_col', $seat_col);
-    $update_seat_row                    = update_post_meta( $pid, 'wbtm_seat_row', $seat_row);
+    $update_seat_col      = update_post_meta( $pid, 'wbtm_seat_col', $seat_col);
+    $update_seat_row      = update_post_meta( $pid, 'wbtm_seat_row', $seat_row);
 }
 }
 
 
 
-add_action('save_post','wbtm_bus_seat_panel_meta_save');
+// add_action('save_post','wbtm_bus_seat_panel_meta_save');
 function wbtm_bus_seat_panel_meta_save($post_id){
     global $post; 
 if($post){    
@@ -107,7 +224,7 @@ if($post){
     }
     $values = get_post_custom( $post->ID );
     $seat_col = $values['wbtm_seat_col'][0];
-$seat_row = $values['wbtm_seat_row'][0];
+    $seat_row = $values['wbtm_seat_row'][0];
 
 $seat_col_arr = explode(",",$seat_col);
 $seat_row_arr = explode(",",$seat_row);
@@ -122,14 +239,6 @@ $seat_row_arr = explode(",",$seat_row);
    }
 }
 }
-
-
-
-
-
-
-
-
 
 
 function wbtm_bus_date_meta_box_cb($post){
@@ -176,7 +285,7 @@ function wbtm_bus_date_meta_box_cb($post){
       return false;
     });
   });
-  </script>
+</script>
 
 <table id="repeatable-fieldset-bp-one" width="100%">
   <tr>
@@ -212,16 +321,6 @@ function wbtm_bus_date_meta_box_cb($post){
   </tbody>
   </table>
   <p><a id="add-bp-row" class="button" href="#"><?php _e('Add More Boarding Point','bus-ticket-booking-with-seat-reservation'); ?></a></p>
-
-
-
-
-
-
-
-
-
-
 
 <table id="repeatable-fieldset-faq-one" width="100%">
   <tr>
@@ -272,8 +371,6 @@ function wbtm_bus_date_meta_box_cb($post){
 }
 
 
-
-
 function wbtm_bus_pricing_meta_box_cb($post){
     global $post;
     $wbtm_bus_prices  = get_post_meta($post->ID, 'wbtm_bus_prices', true);
@@ -288,12 +385,8 @@ function wbtm_bus_pricing_meta_box_cb($post){
   if($terms){
 ?>
 
-
-
 <script type="text/javascript">
   jQuery(document).ready(function( $ ){
-
-
     $( '#add-price-row' ).on('click', function() {
       var row = $( '.empty-row-price.screen-reader-text' ).clone(true);
       row.removeClass( 'empty-row-price screen-reader-text' );
@@ -307,10 +400,7 @@ function wbtm_bus_pricing_meta_box_cb($post){
     });
 
   });
-  </script>
-
-
-
+</script>
 
 <table id="repeatable-fieldset-price-one" width="100%">
   <tr>
@@ -548,10 +638,10 @@ if($post){
     }
     $wbtm_bus_no                     = strip_tags($_POST['wbtm_bus_no']);
     $wbtm_total_seat                 = strip_tags($_POST['wbtm_total_seat']);
-    $update_seat_stock_status       = update_post_meta( $pid, '_manage_stock', 'no');
-    $update_price         = update_post_meta( $pid, '_price', 0);
-    $update_seat5     = update_post_meta( $pid, 'wbtm_bus_no', $wbtm_bus_no);
-    $update_seat6     = update_post_meta( $pid, 'wbtm_total_seat', $wbtm_total_seat);
+    $update_seat_stock_status        = update_post_meta( $pid, '_manage_stock', 'no');
+    $update_price                    = update_post_meta( $pid, '_price', 0);
+    $update_seat5                    = update_post_meta( $pid, 'wbtm_bus_no', $wbtm_bus_no);
+    $update_seat6                    = update_post_meta( $pid, 'wbtm_total_seat', $wbtm_total_seat);
     
 }
 }
@@ -622,11 +712,6 @@ if($post){
     $od_fri                = strip_tags($_POST['od_fri']);
     $od_sat                = strip_tags($_POST['od_sat']);
     $show_boarding_points  = strip_tags($_POST['show_boarding_points']);
-
-    $driver_seat_position  = strip_tags($_POST['driver_seat_position']);
-    $seat_plan             = strip_tags($_POST['seat_plan']);
-
-
     $update_virtual         = update_post_meta( $pid, '_virtual', 'yes');
     $update_wbtm_od_start   = update_post_meta( $pid, 'wbtm_od_start', $wbtm_od_start);
     $update_wbtm_od_end     = update_post_meta( $pid, 'wbtm_od_end', $wbtm_od_end);
@@ -637,10 +722,6 @@ if($post){
     $update_wbtm_od_thu     = update_post_meta( $pid, 'od_Thu', $od_thu);
     $update_wbtm_od_fri     = update_post_meta( $pid, 'od_Fri', $od_fri);
     $update_wbtm_od_sat     = update_post_meta( $pid, 'od_Sat', $od_sat);
-
-    $update_wbtm_driver_seat_position     = update_post_meta( $pid, 'driver_seat_position', $driver_seat_position);
-    $update_wbtm_seat_plan     = update_post_meta( $pid, 'seat_plan', $seat_plan);
-
     $update_wbtm_show_boarding_points   = update_post_meta( $pid, 'show_boarding_points', $show_boarding_points);
     
 }

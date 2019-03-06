@@ -45,6 +45,7 @@ table.bus-seats tr td {
     border: 1px solid #ddd;
     text-align: center;
      padding: 0; 
+         min-width: 30px;
 }
 
 table.bus-seats tr td a {
@@ -79,13 +80,13 @@ a.seat_blank.seat_booked {
 }
 
 .bus-seat-panel {
-    width: 30%;
+    width: 20%;
     float: left;
     overflow: hidden;
 }
 
 .bus-info-sec {
-    width: 70%;
+    width: 80%;
     float: left;
     overflow: hidden;
 }
@@ -139,7 +140,7 @@ table.selected-seat-list tr th {
 span.booked-seat {
     display: block;
     background: #ddd;
-    padding: 8px;
+   padding: 14px;
 }
 
 span.confirmed-seat {
