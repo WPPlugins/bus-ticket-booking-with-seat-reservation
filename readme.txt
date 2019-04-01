@@ -129,7 +129,8 @@ our support team will back to you shortly.
 
 
 **CHECKOUR OUR OTHER PLUGINS** 
-- [Bus Booking Manager](https://wordpress.org/plugins/bus-booking-manager/)
+- [Multipurpose Ticket Booking Manager (Bus/Train/Ferry/Boat/Shuttle)
+](https://wordpress.org/plugins/bus-booking-manager/)
 - [Bus Ticket Booking with Seat Reservation](https://wordpress.org/plugins/bus-ticket-booking-with-seat-reservation/)
 - [Woocommerce Events Manager](https://wordpress.org/plugins/mage-eventpress/)
 

@@ -3,7 +3,7 @@
 * Plugin Name: Bus Ticket Booking with Seat Reservation
 * Plugin URI: http://mage-people.com
 * Description: A Complete Bus Ticketig System for WordPress & WooCommerce
-* Version: 1.5.3
+* Version: 1.5.5
 * Author: MagePeople Team
 * Author URI: http://www.mage-people.com/
 * Text Domain: bus-ticket-booking-with-seat-reservation
@@ -59,7 +59,8 @@ register_activation_hook(__FILE__,'wbtm_booking_list_table_create');
 
 include_once( ABSPATH . 'wp-admin/includes/plugin.php' );
 if ( is_plugin_active( 'woocommerce/woocommerce.php' ) ) {
-
+require_once(dirname(__FILE__) . "/inc/class/mep_settings_api.php");
+require_once(dirname(__FILE__) . "/inc/admin_setting_panel.php");
 require_once(dirname(__FILE__) . "/inc/wbtm_cpt.php");
 require_once(dirname(__FILE__) . "/inc/wbtm_tax.php");
 require_once(dirname(__FILE__) . "/inc/wbtm_bus_ticket_meta.php");
@@ -934,6 +935,22 @@ function wbtm_get_seat_plan($current_plan){
         <?php do_action('wbtm_after_seat_plan_dd'); ?>
       </select>
   <?php
+}
+
+function wbtm_buffer_time_check($bp_time,$date){
+     $bus_buffer_time = bus_get_option( 'bus_buffer_time', 'general_setting_sec', 0 );
+     date_default_timezone_set(get_option('timezone_string'));
+     $bus_start_time = date('H:i', strtotime($bp_time));
+     $start_bus = $date.' '.$bus_start_time;
+     $current_date_time = date('Y-m-d H:i');
+     $bus_starting_time = strtotime($start_bus)/3600;
+     $today_current_time = strtotime($current_date_time)/3600;
+     $diff = $bus_starting_time - $today_current_time;
+     if($diff >= $bus_buffer_time){
+      return 'yes';
+    }else{
+      return 'no';
+    }
 }
 
 

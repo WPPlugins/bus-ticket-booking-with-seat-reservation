@@ -10,6 +10,17 @@ function wbtm_seat_global($start,$date){
         $current_driver = 'driver_right';
     }
 ?>
+
+<?php 
+     $start  = isset( $_GET['bus_start_route'] ) ? strip_tags($_GET['bus_start_route']) : '';
+     $end    = isset( $_GET['bus_end_route'] ) ? strip_tags($_GET['bus_end_route']) : '';
+     $bus_bp_array = get_post_meta(get_the_id(),'wbtm_bus_bp_stops',true);
+     $bus_dp_array = get_post_meta(get_the_id(),'wbtm_bus_next_stops',true);
+     $bp_time = wbtm_get_bus_start_time($start, $bus_bp_array);
+     $dp_time = wbtm_get_bus_end_time($end, $bus_dp_array);
+  if(wbtm_buffer_time_check($bp_time,$date) == 'yes'){
+  ?>
+       
 <div class="bus-seat-panel">
   <img src="<?php echo plugin_dir_url( __FILE__ ).'images/'.$current_driver.'.png'; ?>">
    <table class="bus-seats" width="300" border="1" style="width: 211px;
@@ -46,5 +57,15 @@ foreach ($seats as $_seats) {
 </table>
 </div>
 <?php
+}else{
+
+?>
+ <tr>
+  <td colspan="10" style="text-align: center;"><?php _e('No Bus Found, Try Another Date.','bus-ticket-booking-with-seat-reservation'); ?></td>
+  </tr>
+
+<?php
+}
 
 }
+?>

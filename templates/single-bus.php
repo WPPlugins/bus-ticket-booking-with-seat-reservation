@@ -152,6 +152,17 @@ if($oday !='yes'){
 wbtm_bus_seat_plan(wbtm_get_this_bus_seat_plan(),$start,$date);
 ?>
 
+
+<?php
+     $bus_bp_array = get_post_meta(get_the_id(),'wbtm_bus_bp_stops',true);
+     $bus_dp_array = get_post_meta(get_the_id(),'wbtm_bus_next_stops',true);
+     $bp_time = wbtm_get_bus_start_time($start, $bus_bp_array);
+     $dp_time = wbtm_get_bus_end_time($end, $bus_dp_array);
+
+    if(wbtm_buffer_time_check($bp_time,$date) == 'yes'){ 
+  ?>
+       
+
        <div class="bus-info-sec wbtm-search-result-list ">
             <?php 
             $price_arr = get_post_meta(get_the_id(),'wbtm_bus_prices',true);
@@ -210,7 +221,7 @@ wbtm_bus_seat_plan(wbtm_get_this_bus_seat_plan(),$start,$date);
             </form>
         </div>
 
-    <?php } }}?>
+    <?php } }} }?>
 </div>
 </div>
 <script>

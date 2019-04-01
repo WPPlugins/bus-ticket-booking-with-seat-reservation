@@ -184,9 +184,15 @@ if(isset($_GET['bus_start_route']) && ($_GET['bus_end_route']) && ($_GET['j_date
 if($od_range =='no'){
 if($oday !='yes'){
 ?>
+
+
+<?php
+     if(wbtm_buffer_time_check($bp_time,$date) == 'yes'){
+ ?>
+        
         <tr class="<?php echo wbtm_find_product_in_cart(get_the_id()); ?>">
             <td><div class="bus-thumb-list"><?php the_post_thumbnail('thumb'); ?></div></td>
-            <td><?php the_title(); ?></td>
+            <td><?php the_title();?></td>
             <td><?php echo $start; ?></td>
             <td><?php echo $values['wbtm_bus_no'][0]; ?></td>
             <td><?php echo date('h:i A', strtotime($bp_time)); ?></td>
@@ -197,6 +203,19 @@ if($oday !='yes'){
             <td align="center"><span class='available-seat'><?php echo $available_seat; ?></span></td>
             <td><button id="view_panel_<?php echo get_the_id(); ?>" class='view-seat-btn'><?php _e('View Seats','bus-ticket-booking-with-seat-reservation'); ?></button></td>
         </tr>
+
+   <?php }else{ 
+      $i = 0; 
+      $i++;
+     if($i==1) break;
+    ?>
+ 
+  <tr>
+  <td colspan="10" style="text-align: center;"><?php _e('No Bus Found, Try Another Date.','bus-ticket-booking-with-seat-reservation'); ?></td>
+  </tr>
+
+    <?php } ?>
+
         <tr style='display: none;' class="admin-bus-details" id="admin-bus-details<?php echo get_the_id(); ?>">
             <td colspan="11">
         <?php
@@ -462,6 +481,7 @@ $od_range = wbtm_check_od_in_range($od_start_date, $od_end_date, $date);
 $oday           = get_post_meta(get_the_id(),$od_name,true);     
 if($od_range =='no'){
 if($oday !='yes'){
+             if(wbtm_buffer_time_check($bp_time,$date) == 'yes'){
 ?>
 
 <div class="bus-list-item-mobile">
@@ -511,6 +531,7 @@ if($oday !='yes'){
     </ul>
 </div>
 <?php
+}
 }
 }
 }
@@ -869,6 +890,7 @@ $od_range = wbtm_check_od_in_range($od_start_date, $od_end_date, $rdate);
 $oday           = get_post_meta(get_the_id(),$od_name,true);     
 if($od_range =='no'){
 if($oday !='yes'){
+         if(wbtm_buffer_time_check($bp_time,$date) == 'yes'){
 ?>
 
 <div class="bus-list-item-mobile">
@@ -918,6 +940,7 @@ if($oday !='yes'){
     </ul>
 </div>
 <?php
+}
 }
 }
 }
