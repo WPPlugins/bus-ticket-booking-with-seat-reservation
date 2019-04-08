@@ -1,5 +1,5 @@
 <?php
-function wbtm_seat_global($start,$date){
+function wbtm_seat_global($b_start,$date){
 	$seats = get_post_meta(get_the_id(),'wbtm_bus_seats_info',true);
     $current_driver_position = get_post_meta(get_the_id(),'driver_seat_position',true);
     $seatrows 				 = get_post_meta(get_the_id(),'wbtm_seat_rows',true);
@@ -33,7 +33,7 @@ foreach ($seats as $_seats) {
       for ($x=1; $x <=$seatcols; $x++){
           $text_field_name 		= "seat" . $x;
           $seat_name   			= $_seats[$text_field_name];
-          $get_seat_status    	= wbtm_get_seat_status($_seats[$text_field_name],$date,get_the_id(),$start);
+          $get_seat_status    	= wbtm_get_seat_status($_seats[$text_field_name],$date,get_the_id(),$b_start);
           if($get_seat_status) {
             $seat_status        = $get_seat_status[0]->status;
           }else{

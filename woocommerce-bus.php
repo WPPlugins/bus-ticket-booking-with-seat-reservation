@@ -3,7 +3,7 @@
 * Plugin Name: Bus Ticket Booking with Seat Reservation
 * Plugin URI: http://mage-people.com
 * Description: A Complete Bus Ticketig System for WordPress & WooCommerce
-* Version: 1.5.5
+* Version: 1.5.6
 * Author: MagePeople Team
 * Author URI: http://www.mage-people.com/
 * Text Domain: bus-ticket-booking-with-seat-reservation
@@ -839,7 +839,7 @@ if($order->has_status( 'processing' ) || $order->has_status( 'pending' ) || $ord
 }
 
 
-if($order->has_status( 'cancelled' )) {
+if($order->has_status( 'cancelled' ) || $order->has_status( 'refunded' )) {
     $status = 3;
     $table_name = $wpdb->prefix . 'wbtm_bus_booking_list';
     $wpdb->query( $wpdb->prepare("UPDATE $table_name 
@@ -852,7 +852,7 @@ if($order->has_status( 'cancelled' )) {
 
 
 
-if( $order->has_status( 'completed' )) {
+if( $order->has_status( 'completed' ) ) {
 
     $status = 2;
     $table_name = $wpdb->prefix . 'wbtm_bus_booking_list';

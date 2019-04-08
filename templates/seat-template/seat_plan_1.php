@@ -1,5 +1,5 @@
 <?php 
-function wbtm_seat_plan_1($start,$date){
+function wbtm_seat_plan_1($b_start,$date){
 	$seat_style 		= 2;
     $bus_meta           = get_post_custom(get_the_id());
     $seat_col           = $bus_meta['wbtm_seat_col'][0];
@@ -56,7 +56,7 @@ function wbtm_seat_plan_1($start,$date){
                         <?php foreach ( $seat_col_arr as $seat_col ) {
                             $thez               = (int)($seat_col%$seat_style);
                             $seat_name          = $seat_row.$seat_col;
-                            $get_seat_status    = wbtm_get_seat_status($seat_name,$date,get_the_id(),$start);
+                            $get_seat_status    = wbtm_get_seat_status($seat_name,$date,get_the_id(),$b_start);
                             if ($get_seat_status) {
                             $seat_status        = $get_seat_status[0]->status;
                         }else{
