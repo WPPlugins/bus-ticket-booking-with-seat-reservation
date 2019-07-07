@@ -1,13 +1,13 @@
 === Bus Ticket Booking with Seat Reservation ===
-Contributors: magepeopleteam
+Contributors: magepeopleteam, aamahin
 Tags: bus ticket booking with seat reservation,bus ticket booking for wordpress,woocommerce
 seat reservation for wordpress woocommerce
 Requires at least: 4.5
 Stable tag: trunk
-Version: 1.2.2
-Tested up to: 5.0
+Tested up to: 5.2
+Requires PHP: 5.6
 WC requires at least: 3.0
-WC tested up to: 3.5.0
+WC tested up to: 3.6
 Requires PHP: 5.6
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
@@ -244,3 +244,17 @@ Yes We like to hear from our customer, If you want to add any customization or y
 * Update List:
 ==> A Big Update With a Brand New Seat Panel System, Now You can create any type of seat plan.
 . - 19 Feb 2019*
+
+
+= 1.5.8 =
+* Update List:
+==> Bus Search Page slug issue solved.
+. - 19 Feb 2019*
+
+
+
+= 1.6.0 =
+* Update List:
+==> PHP Warning issue fixed
+==> Operation On Day Feature
+. - 12 May 2019*

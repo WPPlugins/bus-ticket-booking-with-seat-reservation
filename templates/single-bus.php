@@ -3,13 +3,15 @@
     the_post();
     global $post, $woocommerce;
     $bus_meta           = get_post_custom(get_the_id());
-    $seat_col           = $bus_meta['wbtm_seat_col'][0];
-    $seat_row           = $bus_meta['wbtm_seat_row'][0];
+    if(array_key_exists('wbtm_seat_col', $bus_meta)){  $seat_col = $bus_meta['wbtm_seat_col'][0]; $seat_col_arr       = explode(",",$seat_col); $seat_column   = count($seat_col_arr); }else{ $seat_col = array(); $seat_column   = 0; }    
+
+    if(array_key_exists('wbtm_seat_row', $bus_meta)){  $seat_row = $bus_meta['wbtm_seat_row'][0]; $seat_row_arr       = explode(",",$seat_row); }else{ $seat_row = array(); }
+
     $next_stops_arr     = get_post_meta(get_the_id(), 'wbtm_bus_next_stops', true);
     $wbtm_bus_bp_stops  = get_post_meta(get_the_id(), 'wbtm_bus_bp_stops', true);
-    $seat_col_arr       = explode(",",$seat_col);
-    $seat_row_arr       = explode(",",$seat_row);
-    $seat_column        = count($seat_col_arr);
+    
+    
+    
     $count              = 1;
     // $fare   = $bus_meta['wbtm_bus_route_fare'][0];
 
@@ -18,6 +20,12 @@
     $date      = isset( $_GET['j_date'] ) ? sanitize_text_field($_GET['j_date']) : date('Y-m-d');
     $term      = get_the_terms(get_the_id(),'wbtm_bus_cat');
     $price_arr = get_post_meta(get_the_id(),'wbtm_bus_prices',true);  
+
+
+$wbtm_bus_on = array();
+$wbtm_bus_on_dates = get_post_meta(get_the_id(),'wbtm_bus_on_dates',true); 
+
+
 
 if($seat_column==4){
     $seat_style = 2;
@@ -38,15 +46,21 @@ if($seat_column==4){
                 <h2><?php the_title(); ?></h2>
                 <h3><?php echo $term[0]->name; ?></h3>
                 <?php the_content(); ?>
-                <p><strong><?php _e('Bus No:','bus-ticket-booking-with-seat-reservation'); ?></strong> <?php echo get_post_meta(get_the_id(),'wbtm_bus_no',true); ?></p>
-                <p><strong><?php _e('Total Seat:','bus-ticket-booking-with-seat-reservation'); ?></strong> <?php echo get_post_meta(get_the_id(),'wbtm_total_seat',true); ?> </p>
+                <p><strong>
+                 <?php echo bus_get_option('wbtm_bus_no_text', 'label_setting_sec') ? bus_get_option('wbtm_bus_no_text', 'label_setting_sec') : _e('Bus No:','bus-ticket-booking-with-seat-reservation'); ?>   
+                </strong> <?php echo get_post_meta(get_the_id(),'wbtm_bus_no',true); ?></p>
+                <p><strong>
+                 <?php echo bus_get_option('wbtm_total_seat_text', 'label_setting_sec') ? bus_get_option('wbtm_total_seat_text', 'label_setting_sec') : _e('Total Seat:','bus-ticket-booking-with-seat-reservation'); ?>     
+                </strong><?php echo get_post_meta(get_the_id(),'wbtm_total_seat',true); ?> </p>
 
                 <?php 
                 // if(array_key_exists('wbtm_seat_rows', $values) 
                 if(array_key_exists('wbtm_seat_rows', $bus_meta) && $bus_meta['show_boarding_points'][0]!='yes'){ ?>
                 <div class="bus-route-details">
                     <div class="bus-route-list">
-                        <h6><?php _e('Boarding Points','bus-ticket-booking-with-seat-reservation'); ?></h6>
+                        <h6><?php echo bus_get_option('wbtm_boarding_points_text', 'label_setting_sec') ? bus_get_option('wbtm_boarding_points_text', 'label_setting_sec') : _e('Boarding Points','bus-ticket-booking-with-seat-reservation'); ?>   
+
+                        </h6>
                         <ul>
                             <?php
                             $start_stops = get_post_meta(get_the_id(),'wbtm_bus_bp_stops',true);
@@ -60,7 +74,9 @@ if($seat_column==4){
                         </ul>
                     </div>
                     <div class="bus-route-list">
-                        <h6><?php _e('Dropping Points','bus-ticket-booking-with-seat-reservation'); ?></h6>
+                        <h6>
+                          <?php echo bus_get_option('wbtm_dropping_points_text', 'label_setting_sec') ? bus_get_option('wbtm_dropping_points_text', 'label_setting_sec') : _e('Dropping Points','bus-ticket-booking-with-seat-reservation');?>  
+                        </h6>
                         <ul>
                             <?php
                             $end_stops = get_post_meta(get_the_id(),'wbtm_bus_next_stops',true);
@@ -96,7 +112,7 @@ if(isset($_GET['bus_end_route'])){
     <ul class="search-li">
         <li>
             <label for="boarding_point">
-                <?php _e('Boarding Point','bus-ticket-booking-with-seat-reservation'); ?>
+                <?php echo bus_get_option('wbtm_boarding_points_text', 'label_setting_sec') ? bus_get_option('wbtm_boarding_points_text', 'label_setting_sec') : _e('Boarding Points','bus-ticket-booking-with-seat-reservation'); ?> 
                     <select name="bus_start_route" id="boarding_point" required>
                             <option value=""><?php _e('Select Boarding Point','bus-ticket-booking-with-seat-reservation'); ?></option>
                         <?php 
@@ -112,7 +128,7 @@ if(isset($_GET['bus_end_route'])){
         </li>
         <li> 
             <label for="drp_point">
-                <?php _e('Drop Off Point','bus-ticket-booking-with-seat-reservation'); ?>
+               <?php echo bus_get_option('wbtm_dropping_points_text', 'label_setting_sec') ? bus_get_option('wbtm_dropping_points_text', 'label_setting_sec') : _e('Dropping Points','bus-ticket-booking-with-seat-reservation'); ?> 
                     <select name="bus_end_route" id="drp_point" required>
                         <option value=""><?php _e('Select Drop Off Point','bus-ticket-booking-with-seat-reservation'); ?></option>
                         <?php 
@@ -127,13 +143,29 @@ if(isset($_GET['bus_end_route'])){
             </label>              
         </li>
         <li>
+<?php 
+if(!empty($wbtm_bus_on_dates)){
+    echo '<select name="j_date" id="on_point">';
+    foreach ($wbtm_bus_on_dates as $value) {
+        echo '<option value='.$value['wbtm_on_date_name'].'>'.date( 'D, jS F, Y', strtotime( $value['wbtm_on_date_name'])).'</option>';
+    }
+    echo '</select>';
+}else{
+?>
+
+
+
             <label for="j_date">
-                <?php _e('Select Journey Date','bus-ticket-booking-with-seat-reservation'); ?>
+                <?php echo bus_get_option('wbtm_select_journey_date_text', 'label_setting_sec') ? bus_get_option('wbtm_select_journey_date_text', 'label_setting_sec') : _e('Select Journey Date','bus-ticket-booking-with-seat-reservation'); ?> 
                     <input type="text" id='j_date' name='j_date' class="text" value='<?php echo $date; ?>' required>
             </label>
+<?php } ?>            
         </li>
         <li>
-        <button type="submit"><?php _e('Search','bus-ticket-booking-with-seat-reservation'); ?></button>
+        <button type="submit">
+        <?php echo bus_get_option('wbtm_search_text', 'label_setting_sec') ? bus_get_option('wbtm_search_text', 'label_setting_sec') : _e('Search','bus-ticket-booking-with-seat-reservation'); ?>     
+
+        </button>
         </li>
     </ul>
     </form>    
@@ -146,14 +178,23 @@ $od_name        = 'od_'.$the_day;
 $od_start_date  = get_post_meta(get_the_id(),'wbtm_od_start',true);  
 $od_end_date    = get_post_meta(get_the_id(),'wbtm_od_end',true);
 $od_range       = wbtm_check_od_in_range($od_start_date, $od_end_date, $date);
-$oday           = get_post_meta(get_the_id(),$od_name,true);     
+$oday           = get_post_meta(get_the_id(),$od_name,true); 
+
+$wbtm_bus_on = array();
+$wbtm_bus_on_dates = get_post_meta(get_the_id(),'wbtm_bus_on_dates',true); 
+
+
+if(!empty($wbtm_bus_on_dates)){
+    foreach ($wbtm_bus_on_dates as $value) {
+        $wbtm_bus_on[] = $value['wbtm_on_date_name'];
+    }
+    $od_range   = 'no';
+    $oday       = 'no';
+}
 if($od_range =='no'){
 if($oday !='yes'){
-wbtm_bus_seat_plan(wbtm_get_this_bus_seat_plan(),$start,$date);
-?>
 
-
-<?php
+     wbtm_bus_seat_plan(wbtm_get_this_bus_seat_plan(),$start,$date);
      $bus_bp_array = get_post_meta(get_the_id(),'wbtm_bus_bp_stops',true);
      $bus_dp_array = get_post_meta(get_the_id(),'wbtm_bus_next_stops',true);
      $bp_time = wbtm_get_bus_start_time($start, $bus_bp_array);
@@ -161,8 +202,6 @@ wbtm_bus_seat_plan(wbtm_get_this_bus_seat_plan(),$start,$date);
 
     if(wbtm_buffer_time_check($bp_time,$date) == 'yes'){ 
   ?>
-       
-
        <div class="bus-info-sec wbtm-search-result-list ">
             <?php 
             $price_arr = get_post_meta(get_the_id(),'wbtm_bus_prices',true);
@@ -174,20 +213,24 @@ wbtm_bus_seat_plan(wbtm_get_this_bus_seat_plan(),$start,$date);
                         <input type="hidden"  name='journey_date' class="text" value='<?php echo $date; ?>'/>
                         <input type="hidden" name='start_stops' value="<?php echo $start; ?>" class="hidden"/>
                         <input type='hidden' value='<?php echo $end; ?>' name='end_stops'/>
-                        <h6><?php _e('Route','bus-ticket-booking-with-seat-reservation'); ?></h6>
+                        <h6>
+                            <?php echo bus_get_option('wbtm_route_text', 'label_setting_sec') ? bus_get_option('wbtm_route_text', 'label_setting_sec') : _e('Route','bus-ticket-booking-with-seat-reservation'); ?>   
+                        </h6>
                         <div class="selected_route">
                             <?php printf( '<span>%s <i class="fa fa-long-arrow-right"></i> %s<span>', $start, $end ); ?>
                              (<?php echo get_woocommerce_currency_symbol(); ?><?php echo wbtm_get_bus_price($start,$end, $price_arr); ?>)
                         </div>
                     </div>                    
                     <div class="leaving-list">
-                        <h6>Date</h6>
+                        <h6><?php echo bus_get_option('wbtm_date_text', 'label_setting_sec') ? bus_get_option('wbtm_date_text', 'label_setting_sec') : _e('Date','bus-ticket-booking-with-seat-reservation'); ?></h6>
                         <div class="selected_date">
                             <?php printf( '<span>%s</span>', date( 'jS F, Y', strtotime( $date ) ) ); ?>
                         </div>
                     </div>   
                     <div class="leaving-list">
-                        <h6><?php _e('Start & Arrival Time','bus-ticket-booking-with-seat-reservation'); ?></h6>
+                        <h6>
+                       <?php echo bus_get_option('wbtm_start_arrival_time_text', 'label_setting_sec') ? bus_get_option('wbtm_start_arrival_time_text', 'label_setting_sec') : _e('Start & Arrival Time','bus-ticket-booking-with-seat-reservation'); ?> 
+                        </h6>
                         <div class="selected_date">
                             <?php  
                                 $bus_bp_array = get_post_meta(get_the_id(),'wbtm_bus_bp_stops',true);
@@ -204,19 +247,27 @@ wbtm_bus_seat_plan(wbtm_get_this_bus_seat_plan(),$start,$date);
                 <div class="seat-selected-list-fare">
                     <table class="selected-seat-list<?php echo get_the_id(); ?>">
                         <tr class='list_head<?php echo get_the_id(); ?>'>
-                            <th><?php _e('Seat No','bus-ticket-booking-with-seat-reservation'); ?></th>
-                            <th><?php _e('Fare','bus-ticket-booking-with-seat-reservation'); ?></th>
-                            <th><?php _e('Remove','bus-ticket-booking-with-seat-reservation'); ?></th>
+                            <th><?php echo bus_get_option('wbtm_seat_no_text', 'label_setting_sec') ? bus_get_option('wbtm_seat_no_text', 'label_setting_sec') : _e('Seat No','bus-ticket-booking-with-seat-reservation'); ?></th>
+                            <th><?php echo bus_get_option('wbtm_fare_text', 'label_setting_sec') ? bus_get_option('wbtm_fare_text', 'label_setting_sec') : _e('Fare','bus-ticket-booking-with-seat-reservation'); 
+                             ?></th>
+                            <th><?php echo bus_get_option('wbtm_remove_text', 'label_setting_sec') ? bus_get_option('wbtm_remove_text', 'label_setting_sec') : _e('Remove','bus-ticket-booking-with-seat-reservation'); 
+                             ?></th>
                         </tr>
                         <tr>
-                            <td align="center"><?php _e('Total','bus-ticket-booking-with-seat-reservation'); ?> <span id='total_seat<?php echo get_the_id(); ?>_booked'></span><input type="hidden" value="" id="tq<?php echo get_the_id(); ?>" name='total_seat' class="number"/></td>
+                            <td align="center"><?php echo bus_get_option('wbtm_total_text', 'label_setting_sec') ? bus_get_option('wbtm_total_text', 'label_setting_sec') : _e('Total','bus-ticket-booking-with-seat-reservation'); 
+                             ?><span id='total_seat<?php echo get_the_id(); ?>_booked'></span><input type="hidden" value="" id="tq<?php echo get_the_id(); ?>" name='total_seat' class="number"/></td>
                             
                             <td align="center"><input type="hidden" value="" id="tfi<?php echo get_the_id(); ?>" class="number"/><span id="totalFare<?php echo get_the_id(); ?>"></span></td><td></td>
                         </tr>
                     </table>
                     <div id="divParent<?php echo get_the_id(); ?>"></div>
                     <input type="hidden" name="bus_id" value="<?php echo get_the_id(); ?>">
-                    <button id='bus-booking-btn<?php echo get_the_id(); ?>' type="submit" name="add-to-cart" value="<?php echo esc_attr(get_the_id()); ?>" class="single_add_to_cart_button button alt btn-mep-event-cart"><?php _e('Book Now','bus-ticket-booking-with-seat-reservation'); ?></button>
+                    <button id='bus-booking-btn<?php echo get_the_id(); ?>' type="submit" name="add-to-cart" value="<?php echo esc_attr(get_the_id()); ?>" class="single_add_to_cart_button button alt btn-mep-event-cart">
+                    
+                    <?php echo bus_get_option('wbtm_book_now_text', 'label_setting_sec') ? bus_get_option('wbtm_book_now_text', 'label_setting_sec') : _e('Book Now','bus-ticket-booking-with-seat-reservation'); 
+                     ?>
+                        
+                    </button>
                 </div>
             </form>
         </div>
@@ -266,7 +317,7 @@ $('#bus-booking-btn<?php echo get_the_id(); ?>').hide();
 
         var seat<?php echo get_the_id(); ?>_name   = jQuery(this).data("seat");
         var seat<?php echo get_the_id(); ?>_class  = jQuery(this).data("sclass");
-        var fare        = <?php echo $fare; ?>;
+        var fare        = <?php if(isset($fare)){ echo $fare; } ?>;
         var foo         = "<tr id='selected_list<?php echo get_the_id(); ?>_" + seat<?php echo get_the_id(); ?>_name + "'><td align=center><input type='hidden' name='seat_name[]' value='" + seat<?php echo get_the_id(); ?>_name + "'/>" + seat<?php echo get_the_id(); ?>_name + "</td><td align=center><input type='hidden' name='bus_fare<?php echo get_the_id(); ?>' value=" + fare + "><?php echo get_woocommerce_currency_symbol(); ?>" + fare + "</td><td align=center><a class='button remove-seat-row<?php echo get_the_id(); ?>' data-seat='" + seat<?php echo get_the_id(); ?>_name + "'>X</a></td></tr>";
         
         jQuery(foo).insertAfter('.list_head<?php echo get_the_id(); ?>');
@@ -289,7 +340,7 @@ if(totalFare>0){
 
     function wbt_calculate_total(){
 
-        var fare        = <?php echo $fare; ?>;
+        var fare        = <?php if(isset($fare)){ echo $fare; } ?>;
         var rowCount    = jQuery('.selected-seat-list<?php echo get_the_id(); ?> tr').length - 2;
         var totalFare   = (rowCount * fare);
 
@@ -307,7 +358,7 @@ if(totalFare==0){
     function wbt_update_passenger_form(){
 
         var input       = jQuery('#tq<?php echo get_the_id(); ?>').val() || 0;
-        var children    = jQuery('#divParent<?php echo get_the_id(); ?> > div').size() || 0;
+        var children    = jQuery('#divParent<?php echo get_the_id(); ?> > div').length || 0;
 
         if (input < children) {
             jQuery('#divParent<?php echo get_the_id(); ?>').empty();
@@ -323,9 +374,6 @@ if(totalFare==0){
             );
         }
     }
-
-
-
 jQuery( "#view_panel_<?php echo get_the_id(); ?>" ).click(function() {
   jQuery( "#admin-bus-details<?php echo get_the_id(); ?>" ).slideToggle( "slow", function() {
     // Animation complete.

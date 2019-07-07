@@ -2,7 +2,7 @@
 
 jQuery(document).ready(function($){
 
-      jQuery( "#od_start" ).datepicker({
+      jQuery( "#od_start, #on_start, #on_end" ).datepicker({
         dateFormat: "yy-mm-dd",
         minDate:0
       });

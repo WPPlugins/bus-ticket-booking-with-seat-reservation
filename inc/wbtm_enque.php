@@ -69,7 +69,7 @@ function wbtm_admin_footer_select_2_script(){
   ?>
 <script type="text/javascript">
 jQuery(document).ready(function($){
-      jQuery(".select2, #boarding_point, #drp_point").select2();
+      jQuery(".select2, #boarding_point, #drp_point, #on_point").select2();
     });
 </script>
   <?php

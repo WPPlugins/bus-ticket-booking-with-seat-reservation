@@ -523,6 +523,10 @@ a {}
     overflow: hidden;
 }
 
+.bus-seats a {
+color: #a7a7a7;
+}
+
 .wbtm-search-result-list table {
     width: 100%;
 }

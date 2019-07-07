@@ -2,18 +2,20 @@ msgid ""
 msgstr ""
 "Project-Id-Version: bus-seat-plugin\n"
 "POT-Creation-Date: 2018-12-12 14:04+0600\n"
-"PO-Revision-Date: 2018-12-12 14:05+0600\n"
-"Last-Translator: \n"
-"Language-Team: magepeopleteam\n"
+"PO-Revision-Date: 2019-04-08 06:58+0000\n"
+"Last-Translator: aamahin <a.a.mahin@gmail.com>\n"
+"Language-Team: English (United States)\n"
 "Language: en_US\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"X-Generator: Poedit 2.0.6\n"
+"X-Generator: Loco https://localise.biz/\n"
 "X-Poedit-Basepath: ..\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 "X-Poedit-KeywordsList: __;_e\n"
 "X-Poedit-SearchPath-0: .\n"
+"Report-Msgid-Bugs-To: \n"
+"X-Loco-Version: 2.2.2; wp-5.1.1"
 
 #: inc/wbtm_bus_ticket_meta.php:218 inc/wbtm_bus_ticket_meta.php:232
 #: inc/wbtm_bus_ticket_meta.php:263 inc/wbtm_bus_ticket_meta.php:277
@@ -249,7 +251,7 @@ msgstr ""
 #: inc/wbtm_shortcode.php:134 inc/wbtm_shortcode.php:564
 #: inc/wbtm_shortcode.php:608 inc/wbtm_shortcode.php:1007
 msgid "SEATS AVAILABLE"
-msgstr ""
+msgstr "SEATS AVAILABLE"
 
 #: inc/wbtm_shortcode.php:135 inc/wbtm_shortcode.php:609
 msgid "VIEW"

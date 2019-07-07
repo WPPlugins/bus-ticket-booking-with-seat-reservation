@@ -129,19 +129,23 @@ if (get_post_type($eid) == 'wbtm_bus') {
 
 function wbtm_display_custom_fields_text_cart( $item_data, $cart_item ) {
 $wbtm_events_extra_prices = $cart_item['wbtm_seats'];
-if($wbtm_events_extra_prices){
-echo "<ul class='event-custom-price'><li> Seat List:";
-  foreach ( $wbtm_events_extra_prices as $field ) { 
+if($wbtm_events_extra_prices){ ?>
+<ul class='event-custom-price'>
+   <li> 
+     <?php echo bus_get_option('wbtm_seat_list_text', 'label_setting_sec') ? bus_get_option('wbtm_seat_list_text', 'label_setting_sec') : _e('Seat List:','bus-ticket-booking-with-seat-reservation'); 
 
- echo esc_attr( $field['wbtm_seat_name'] ).","; 
-
-}
-?>
+      foreach ( $wbtm_events_extra_prices as $field ) { 
+       echo esc_attr( $field['wbtm_seat_name'] ).","; 
+      }
+      ?>
 </li>
-<li><?php _e('Journey Date:','bus-ticket-booking-with-seat-reservation'); ?> <?php echo $cart_item['wbtm_journey_date']; ?></li>
-<li><?php _e('Journey Time:','bus-ticket-booking-with-seat-reservation'); ?> <?php echo $cart_item['wbtm_journey_time']; ?></li>
-<li><?php _e('Boarding Point:','bus-ticket-booking-with-seat-reservation'); ?> <?php echo $cart_item['wbtm_start_stops']; ?></li>
-<li><?php _e('Dropping Point:','bus-ticket-booking-with-seat-reservation'); ?> <?php echo $cart_item['wbtm_end_stops']; ?></li>
+<li><?php echo bus_get_option('wbtm_select_journey_date_text', 'label_setting_sec') ? bus_get_option('wbtm_select_journey_date_text', 'label_setting_sec') : _e('Journey Date:','bus-ticket-booking-with-seat-reservation');
+ ?> <?php echo $cart_item['wbtm_journey_date']; ?></li>
+<li><?php echo bus_get_option('wbtm_starting_text', 'label_setting_sec') ? bus_get_option('wbtm_starting_text', 'label_setting_sec') : _e('Journey Time:','bus-ticket-booking-with-seat-reservation');
+ ?> <?php echo $cart_item['wbtm_journey_time']; ?></li>
+<li><?php echo bus_get_option('wbtm_boarding_points_text', 'label_setting_sec') ? bus_get_option('wbtm_boarding_points_text', 'label_setting_sec') : _e('Boarding Point:','bus-ticket-booking-with-seat-reservation');
+ ?> <?php echo $cart_item['wbtm_start_stops']; ?></li>
+<li><?php echo bus_get_option('wbtm_dropping_points_text', 'label_setting_sec') ? bus_get_option('wbtm_dropping_points_text', 'label_setting_sec') : _e('Dropping Point:','bus-ticket-booking-with-seat-reservation'); ?> <?php echo $cart_item['wbtm_end_stops']; ?></li>
 </ul>
 <?php
   return $item_data;

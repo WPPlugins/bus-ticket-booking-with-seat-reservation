@@ -3,7 +3,7 @@
 * Plugin Name: Bus Ticket Booking with Seat Reservation
 * Plugin URI: http://mage-people.com
 * Description: A Complete Bus Ticketig System for WordPress & WooCommerce
-* Version: 1.5.6
+* Version: 1.6.0
 * Author: MagePeople Team
 * Author URI: http://www.mage-people.com/
 * Text Domain: bus-ticket-booking-with-seat-reservation
@@ -19,6 +19,18 @@ function wbtm_language_load(){
     $plugin_dir = basename(dirname(__FILE__))."/languages/";
     load_plugin_textdomain( 'bus-ticket-booking-with-seat-reservation', false, $plugin_dir );
 }
+
+// Flash Permalink only Once 
+
+function wbtm_flash_permalink_once() {
+    if ( get_option( 'wbtm_flash_bus_permalink' ) != 'completed' ) {
+         global $wp_rewrite;
+         $wp_rewrite->flush_rules();
+        update_option( 'wbtm_flash_bus_permalink', 'completed' );
+    }
+}
+add_action( 'admin_init', 'wbtm_flash_permalink_once' );
+
 
 
 // function to create passenger list table        
@@ -171,10 +183,10 @@ function wbtm_get_page_by_slug($slug) {
 // Cretae pages on plugin activation
 function wbtm_page_create() {
 
-        if (! wbtm_get_page_by_slug('bus-search')) {
+        if (! wbtm_get_page_by_slug('bus-search-list')) {
             $bus_search_page = array(
             'post_type' => 'page',
-            'post_name' => 'bus-search',
+            'post_name' => 'bus-search-list',
             'post_title' => 'Bus Search',
             'post_content' => '[wbtm-bus-search]',
             'post_status' => 'publish',
@@ -586,24 +598,25 @@ function wbtm_bus_search_fileds($start,$end,$date,$r_date){
     <div class="search-fields">
       <div class="fields-li">
           <label>
-             <i class="fa fa-map-marker" aria-hidden="true"></i> <?php _e('From','bus-ticket-booking-with-seat-reservation'); ?>
+             <i class="fa fa-map-marker" aria-hidden="true"></i><?php echo bus_get_option('wbtm_from_text', 'label_setting_sec') ? bus_get_option('wbtm_from_text', 'label_setting_sec') : _e('From','bus-ticket-booking-with-seat-reservation'); ?>
           <?php echo wbtm_get_bus_route_list( 'bus_start_route', $start ); ?></label>
           </div>
       <div class="fields-li">
           <label>
-             <i class="fa fa-map-marker" aria-hidden="true"></i> <?php _e('To:','bus-ticket-booking-with-seat-reservation'); ?>
+             <i class="fa fa-map-marker" aria-hidden="true"></i><?php echo bus_get_option('wbtm_to_text', 'label_setting_sec') ? bus_get_option('wbtm_to_text', 'label_setting_sec') : _e('To:','bus-ticket-booking-with-seat-reservation'); ?>
           <?php echo wbtm_get_bus_route_list( 'bus_end_route', $end ); ?>
           </label>
           </div>
       <div class="fields-li">
           <label for='j_date'>
-            <i class="fa fa-calendar" aria-hidden="true"></i>  <?php _e('Date of Journey:','bus-ticket-booking-with-seat-reservation'); ?>
+            <i class="fa fa-calendar" aria-hidden="true"></i><?php echo bus_get_option('wbtm_date_of_journey_text', 'label_setting_sec') ? bus_get_option('wbtm_date_of_journey_text', 'label_setting_sec') : _e('Date of Journey:','bus-ticket-booking-with-seat-reservation'); ?>
           <input type="text" id="j_date" name="j_date" value="<?php echo $date; ?>">
           </label>
           </div>
       <div class="fields-li return-date-sec">
           <label for='r_date'>
-            <i class="fa fa-calendar" aria-hidden="true"></i> <?php _e('Return Date:','bus-ticket-booking-with-seat-reservation'); ?>
+            <i class="fa fa-calendar" aria-hidden="true"></i><?php echo bus_get_option('wbtm_return_date_text', 'label_setting_sec') ? bus_get_option('wbtm_return_date_text', 'label_setting_sec') : _e('Return Date:','bus-ticket-booking-with-seat-reservation'); ?>
+             
           <input type="text" id="r_date" name="r_date" value="<?php echo $r_date; ?>">
           </label>
       </div> 
@@ -618,10 +631,13 @@ function wbtm_bus_search_fileds($start,$end,$date,$r_date){
 
      <div class="fields-li">
        <div class="search-radio-sec">
-          <label for="oneway"><input type="radio" <?php if($busr=='oneway'){ echo 'checked'; } ?> id='oneway' name="bus-r" value='oneway'> <?php _e('One Way','bus-booking-manager'); ?></label>
-          <label for="return_date"><input type="radio" <?php if($busr=='return'){ echo 'checked'; } ?> id='return_date' name="bus-r" value='return'> <?php _e('Return','bus-booking-manager'); ?></label>
+          <label for="oneway"><input type="radio" <?php if($busr=='oneway'){ echo 'checked'; } ?> id='oneway' name="bus-r" value='oneway'><?php echo bus_get_option('wbtm_one_way_text', 'label_setting_sec') ? bus_get_option('wbtm_one_way_text', 'label_setting_sec') : _e('One Way','bus-ticket-booking-with-seat-reservation'); ?>
+          </label>
+          <label for="return_date"><input type="radio" <?php if($busr=='return'){ echo 'checked'; } ?> id='return_date' name="bus-r" value='return'><?php echo bus_get_option('wbtm_return_text', 'label_setting_sec') ? bus_get_option('wbtm_return_text', 'label_setting_sec') : _e('Return','bus-ticket-booking-with-seat-reservation'); ?>
+          </label>
         </div>
-      <button type="submit"><i class='fa fa-search'></i> <?php _e('Search Buses','bus-ticket-booking-with-seat-reservation'); ?></button>
+      <button type="submit"><i class='fa fa-search'></i><?php echo bus_get_option('wbtm_search_buses_text', 'label_setting_sec') ? bus_get_option('wbtm_search_buses_text', 'label_setting_sec') : _e('Search Buses','bus-ticket-booking-with-seat-reservation'); ?>
+      </button>
       </div>
     </div>
  <script>
@@ -691,7 +707,7 @@ global $wpdb;
    // Getting an instance of the order object
     $order      = wc_get_order( $order_id );
     $order_meta = get_post_meta($order_id); 
-
+    
    # Iterating through each order items (WC_Order_Item_Product objects in WC 3+)
     foreach ( $order->get_items() as $item_id => $item_values ) {
         $product_id = $item_values->get_product_id(); 
@@ -727,31 +743,32 @@ $fare               = wbtm_get_bus_price($start,$end, $price_arr);
   foreach ($seats as $_seats) {
     if(!empty($_seats)){
 
-      if($usr_inf[$counter]['wbtm_user_name']){
+
+      if(isset($usr_inf[$counter]['wbtm_user_name'])){
         $user_name = $usr_inf[$counter]['wbtm_user_name'];
       }else{
         $user_name = "";
       }
-      if($usr_inf[$counter]['wbtm_user_email']){
+      if(isset($usr_inf[$counter]['wbtm_user_email'])){
         $user_email = $usr_inf[$counter]['wbtm_user_email'];
       }else{
         $user_email = "";
       }
-      if($usr_inf[$counter]['wbtm_user_phone']){
+      if(isset($usr_inf[$counter]['wbtm_user_phone'])){
         $user_phone = $usr_inf[$counter]['wbtm_user_phone'];
       }else{
         $user_phone = "";
       }
-      if($usr_inf[$counter]['wbtm_user_address']){
+      if(isset($usr_inf[$counter]['wbtm_user_address'])){
         $user_address = $usr_inf[$counter]['wbtm_user_address'];
       }else{
         $user_address = "";
       }
-      if($usr_inf[$counter]['wbtm_user_gender']){
+      if(isset($usr_inf[$counter]['wbtm_user_gender'])){
         $user_gender = $usr_inf[$counter]['wbtm_user_gender'];
       }else{
         $user_gender = "";
-      }            
+      }      
 
 $check_before_add = wbtm_get_order_seat_check($bus_id,$order_id,$_seats,$b_time,$j_date);
 if($check_before_add == 0){
@@ -984,14 +1001,14 @@ if(!empty($global_plan)){
 
 
 }
-
+ 
 
 function wbtm_get_this_bus_seat_plan(){
 $current_plan = get_post_meta(get_the_id(),'seat_plan',true);
 $bus_meta           = get_post_custom(get_the_id());
-$seat_col           = $bus_meta['wbtm_seat_col'][0];
-$seat_col_arr       = explode(",",$seat_col);
-$seat_column        = count($seat_col_arr);
+    if(array_key_exists('wbtm_seat_col', $bus_meta)){  $seat_col = $bus_meta['wbtm_seat_col'][0]; $seat_col_arr       = explode(",",$seat_col); $seat_column   = count($seat_col_arr); }else{ $seat_col = array(); $seat_column   = 0; }    
+
+    if(array_key_exists('wbtm_seat_row', $bus_meta)){  $seat_row = $bus_meta['wbtm_seat_row'][0]; $seat_row_arr       = explode(",",$seat_row); }else{ $seat_row = array(); }
 if($current_plan){
     $current_seat_plan = $current_plan;
 }else{
