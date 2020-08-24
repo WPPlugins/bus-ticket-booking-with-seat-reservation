@@ -54,7 +54,7 @@ function wbtm_seat_plan_2($b_start,$date){
             <table class="bus-seats" width="300" border="1" style="width: 211px;
     border: 0px solid #ddd;">
                 <?php foreach ( $seat_row_arr as $seat_row ) { ?>
-                    <tr class="seat<?php echo get_the_id(); ?>_lists ">
+                    <tr class="seat<?php echo get_the_id().wbtm_make_id($date); ?>_lists ">
                         <?php foreach ( $seat_col_arr as $seat_col ) {
                             $thez               = (int)($seat_col%$seat_style);
                             $seat_name          = $seat_row.$seat_col;
@@ -69,7 +69,7 @@ function wbtm_seat_plan_2($b_start,$date){
                         <td>
                             <?php if( $seat_status == 1 ) { ?> <span class="booked-seat"><?php echo $seat_name; ?></span>
                             <?php } elseif($seat_status==2) { ?><span class="confirmed-seat"><?php echo $seat_name; ?></span>
-                            <?php } else { ?> <a data-seat='<?php echo $seat_row.$seat_col; ?>' id='seat<?php echo get_the_id(); ?>_<?php echo $seat_row.$seat_col; ?>' data-sclass='Economic' class='seat<?php echo get_the_id(); ?>_blank blank_seat'><?php echo $seat_row.$seat_col; ?></a>
+                            <?php } else { ?> <a data-seat='<?php echo $seat_row.$seat_col; ?>' id='seat<?php echo get_the_id().wbtm_make_id($date); ?>_<?php echo $seat_row.$seat_col; ?>' data-sclass='Economic' class='seat<?php echo get_the_id().wbtm_make_id($date); ?>_blank blank_seat'><?php echo $seat_row.$seat_col; ?></a>
                             <?php } ?>
                         </td>                        
                         <?php if($seat_col==$seat_style){ echo "<td class='no-border empty-lane'></td>"; } ?>

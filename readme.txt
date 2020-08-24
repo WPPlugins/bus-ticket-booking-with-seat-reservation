@@ -4,11 +4,10 @@ Tags: bus ticket booking with seat reservation,bus ticket booking for wordpress,
 seat reservation for wordpress woocommerce
 Requires at least: 4.5
 Stable tag: trunk
-Tested up to: 5.2
-Requires PHP: 5.6
+Tested up to: 5.5
+Requires PHP: 7.0
 WC requires at least: 3.0
-WC tested up to: 3.6
-Requires PHP: 5.6
+WC tested up to: 4.4
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 
@@ -258,3 +257,33 @@ Yes We like to hear from our customer, If you want to add any customization or y
 ==> PHP Warning issue fixed
 ==> Operation On Day Feature
 . - 12 May 2019*
+
+
+
+= 1.6.1 =
+* Update List:
+==> Added seat checking before order place, so if the seat already booked it can't be booked
+==> Fixed bug on return bus list
+==> some minor design issue fixed.
+. - 07 July 2019*
+
+
+= 1.6.2 =
+* Update List:
+==> Fixed Return Date Search Result issue
+==> Fixed Buffer time issue
+. - 24 July 2019*
+
+
+= 1.6.3 =
+* Update List:
+==> Fixed Search Result issue
+. - 07 Aug 2019*
+
+
+= 1.6.4 =
+* Update List:
+==> Fixed Search calculation issue for same bus in round trip
+==> Mobile seat selection feature now availabe in search page
+==> Removed past date from the Operational on day list in the bus details page
+. - 21 Aug 2019*

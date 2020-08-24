@@ -28,7 +28,7 @@ function wbtm_seat_global($b_start,$date){
 <?php 
 foreach ($seats as $_seats) {
 ?>
-    <tr class="seat<?php echo get_the_id(); ?>_lists ">
+    <tr class="seat<?php echo get_the_id().wbtm_make_id($date); ?>_lists ">
       <?php
       for ($x=1; $x <=$seatcols; $x++){
           $text_field_name 		= "seat" . $x;
@@ -45,7 +45,7 @@ foreach ($seats as $_seats) {
               <?php if( $seat_status == 1 ) { ?> <span class="booked-seat"><?php echo $seat_name; ?></span>
               <?php } elseif($seat_status==2) { ?><span class="confirmed-seat"><?php echo $seat_name; ?></span>
               <?php } else { ?> 				
-          	<a data-seat='<?php echo $_seats[$text_field_name]; ?>' id='seat<?php echo get_the_id(); ?>_<?php echo $_seats[$text_field_name]; ?>' data-sclass='Economic' class='seat<?php echo get_the_id(); ?>_blank blank_seat'>
+          	<a data-seat='<?php echo $_seats[$text_field_name]; ?>' id='seat<?php echo get_the_id().wbtm_make_id($date); ?>_<?php echo $_seats[$text_field_name]; ?>' data-sclass='Economic' class='seat<?php echo get_the_id().wbtm_make_id($date); ?>_blank blank_seat'>
           		<?php echo $_seats[$text_field_name]; ?></a>
 			<?php } } ?>
           </td>

@@ -3,7 +3,7 @@
 * Plugin Name: Bus Ticket Booking with Seat Reservation
 * Plugin URI: http://mage-people.com
 * Description: A Complete Bus Ticketig System for WordPress & WooCommerce
-* Version: 1.6.0
+* Version: 1.6.4
 * Author: MagePeople Team
 * Author URI: http://www.mage-people.com/
 * Text Domain: bus-ticket-booking-with-seat-reservation
@@ -51,6 +51,7 @@ global $wpdb;
     user_phone varchar(55) NOT NULL, 
     user_gender varchar(55) NOT NULL, 
     user_address text NOT NULL, 
+    user_extra_bag int(3) NOT NULL DEFAULT 0,
     bus_start varchar(55) NOT NULL, 
     user_start varchar(55) NOT NULL, 
     seat varchar(55) NOT NULL,
@@ -124,6 +125,7 @@ $table_name = $wpdb->prefix."wbtm_bus_booking_list";
         update_option( 'wbtm_update_db_once_02', 'completed' );
     } 
 
+
 if ( !empty(get_option( 'wbtm_update_db_once_15' )) && get_option( 'wbtm_update_db_once_15' ) != 'completed' ) {  
         $table = $wpdb->prefix."wbtm_bus_booking_list";
         $myCustomer = $wpdb->get_row( sprintf("SELECT * FROM %s LIMIT 1", $table) );
@@ -146,8 +148,19 @@ if ( !empty(get_option( 'wbtm_update_db_once_15' )) && get_option( 'wbtm_update_
      );
   }
 update_option( 'wbtm_update_db_once_15', 'completed' );
+} 
 
-}  
+
+if ( empty(get_option( 'wbtm_update_db_once_1989' )) && get_option( 'wbtm_update_db_once_1989' ) != 'completed' ) {  
+    $table = $wpdb->prefix."wbtm_bus_booking_list";
+    $myCustomer = $wpdb->get_row( sprintf("SELECT * FROM %s LIMIT 1", $table) );
+    if(!isset($myCustomer->user_extra_bag)) {
+      $wpdb->query( sprintf( "ALTER TABLE %s ADD user_extra_bag INT NOT NULL DEFAULT 0 AFTER user_address", $table) );
+    }
+update_option( 'wbtm_update_db_once_1989', 'completed' );
+// die();
+} 
+
 }
 add_action( 'admin_init', 'wbtm_update_databas_once' );
 
@@ -162,11 +175,10 @@ function wbtm_get_all_stops_after_this($bus_id,$val,$end){
   }
 
 $pos        = array_search($val, $all_stops);
-$pos2       = array_search($end, $all_stops);
+// $pos2       = array_search($end, $all_stops);
 unset($all_stops[$pos]);
 unset($all_stops[$pos2]);
 return $all_stops;
-
 }
 
 
@@ -610,14 +622,14 @@ function wbtm_bus_search_fileds($start,$end,$date,$r_date){
       <div class="fields-li">
           <label for='j_date'>
             <i class="fa fa-calendar" aria-hidden="true"></i><?php echo bus_get_option('wbtm_date_of_journey_text', 'label_setting_sec') ? bus_get_option('wbtm_date_of_journey_text', 'label_setting_sec') : _e('Date of Journey:','bus-ticket-booking-with-seat-reservation'); ?>
-          <input type="text" id="j_date" name="j_date" value="<?php echo $date; ?>">
+          <input readonly type="text" id="j_date" name="j_date" value="<?php echo $date; ?>">
           </label>
           </div>
       <div class="fields-li return-date-sec">
           <label for='r_date'>
             <i class="fa fa-calendar" aria-hidden="true"></i><?php echo bus_get_option('wbtm_return_date_text', 'label_setting_sec') ? bus_get_option('wbtm_return_date_text', 'label_setting_sec') : _e('Return Date:','bus-ticket-booking-with-seat-reservation'); ?>
              
-          <input type="text" id="r_date" name="r_date" value="<?php echo $r_date; ?>">
+          <input type="text" readonly id="r_date" name="r_date" value="<?php echo $r_date; ?>">
           </label>
       </div> 
 
@@ -699,6 +711,43 @@ function wbtm_get_order_seat_check($bus_id,$order_id,$seat,$bus_start,$date){
 }
 
 
+// function wbtm_get_order_seat_check($bus_id,$seat,$start,$end,$date){
+//   global $wpdb;
+//     $table_name = $wpdb->prefix."wbtm_bus_booking_list";
+//   $total_mobile_users = $wpdb->get_var( "SELECT COUNT(booking_id) FROM $table_name WHERE bus_id=$bus_id AND seat ='$seat' AND bus_start = '$start' AND journey_date='$date'" );
+//   return $total_mobile_users;
+// }
+
+
+function wbtm_get_seat_cehck_before_order($seat,$date,$bus_id,$start){
+global $wpdb;
+  $table_name = $wpdb->prefix."wbtm_bus_booking_list";
+$total_booking_id = 0;
+// print_r($seat);
+foreach ($seat as $_seat) {
+// $_seat = $_seat['wbtm_seat_name'];
+$total_booking = $wpdb->get_var( "SELECT COUNT(booking_id) FROM $table_name WHERE seat='$_seat' AND journey_date='$date' AND bus_id = $bus_id AND ( boarding_point ='$start' OR next_stops LIKE '%$start%' )  AND ( status = 0 OR status = 1 OR status =2 )" );
+$total_booking_id = $total_booking_id + $total_booking;
+}
+
+  return $total_booking_id;
+}
+
+
+function wbtm_get_seat_cehck_before_place_order($seat,$date,$bus_id,$start){
+global $wpdb;
+  $table_name = $wpdb->prefix."wbtm_bus_booking_list";
+$total_booking_id = 0;
+// print_r($seat);
+foreach ($seat as $_seat) {
+$_seat = $_seat['wbtm_seat_name'];
+$total_booking = $wpdb->get_var( "SELECT COUNT(booking_id) FROM $table_name WHERE seat='$_seat' AND journey_date='$date' AND bus_id = $bus_id AND ( boarding_point ='$start' OR next_stops LIKE '%$start%' )  AND ( status = 0 OR status = 1 OR status =2 )" );
+$total_booking_id = $total_booking_id + $total_booking;
+}
+
+  return $total_booking_id;
+}
+
 
 
 add_action('woocommerce_order_status_changed', 'wbtm_bus_ticket_seat_management', 10, 4);
@@ -710,35 +759,37 @@ global $wpdb;
     
    # Iterating through each order items (WC_Order_Item_Product objects in WC 3+)
     foreach ( $order->get_items() as $item_id => $item_values ) {
-        $product_id = $item_values->get_product_id(); 
-        $item_data = $item_values->get_data();
-        $product_id = $item_data['product_id'];
-        $item_quantity = $item_values->get_quantity();
-        $product = get_page_by_title( $item_data['name'], OBJECT, 'wbtm_bus' );
-        $event_name = $item_data['name'];
-        $event_id = $product->ID;
-        $item_id = $item_id;
+        $product_id     = $item_values->get_product_id(); 
+        $item_data      = $item_values->get_data();
+        $product_id     = $item_data['product_id'];
+        $item_quantity  = $item_values->get_quantity();
+        $product        = get_page_by_title( $item_data['name'], OBJECT, 'wbtm_bus' );
+        $event_name     = $item_data['name'];
+        $event_id       = $product->ID;
+        $item_id        = $item_id;
     // $item_data = $item_values->get_data();
   $wbtm_bus_id             = wbtm_get_order_meta($item_id,'_wbtm_bus_id');
 if (get_post_type($wbtm_bus_id) == 'wbtm_bus') { 
 
-
-$user_id            = $order_meta['_customer_user'][0];
-$bus_id             = wbtm_get_order_meta($item_id,'_bus_id');
-$user_info_arr      = wbtm_get_order_meta($item_id,'_wbtm_passenger_info');
-$seat               = wbtm_get_order_meta($item_id,'Seats');
-$start              = wbtm_get_order_meta($item_id,'Start');
-$end                = wbtm_get_order_meta($item_id,'End');
-$j_date             = wbtm_get_order_meta($item_id,'Date');
-$j_time             = wbtm_get_order_meta($item_id,'Time');
-$bus_id             = wbtm_get_order_meta($item_id,'_bus_id');
-$b_time             = wbtm_get_order_meta($item_id,'_btime');
-$seats              = explode(",",$seat);
-$usr_inf            = unserialize($user_info_arr);
-$counter            = 0;
-$next_stops         = maybe_serialize(wbtm_get_all_stops_after_this($bus_id,$start,$end));
-$price_arr          = get_post_meta($bus_id,'wbtm_bus_prices',true);
-$fare               = wbtm_get_bus_price($start,$end, $price_arr);
+  $user_id            = $order_meta['_customer_user'][0];
+  $bus_id             = wbtm_get_order_meta($item_id,'_bus_id');
+  $user_info_arr      = wbtm_get_order_meta($item_id,'_wbtm_passenger_info');
+  $seat               = wbtm_get_order_meta($item_id,'Seats');
+  $start              = wbtm_get_order_meta($item_id,'Start');
+  $end                = wbtm_get_order_meta($item_id,'End');
+  $j_date             = wbtm_get_order_meta($item_id,'Date');
+  $j_time             = wbtm_get_order_meta($item_id,'Time');
+  $bus_id             = wbtm_get_order_meta($item_id,'_bus_id');
+  $b_time             = wbtm_get_order_meta($item_id,'_btime');
+  $extra_bag          = wbtm_get_order_meta($item_id,'Extra Bag');
+  $wbtm_tp            = wbtm_get_order_meta($item_id,'_wbtm_tp');
+  $seats              = explode(",",$seat);
+  $usr_inf            = unserialize($user_info_arr);
+  $counter            = 0;
+  $next_stops         = maybe_serialize(wbtm_get_all_stops_after_this($bus_id,$start,$end));
+  $price_arr          = get_post_meta($bus_id,'wbtm_bus_prices',true);
+  $extra_bag_price     = get_post_meta($bus_id,'wbtm_extra_bag_price',true) ? get_post_meta($bus_id,'wbtm_extra_bag_price',true) : 0;
+  $fare               = wbtm_get_bus_price($start,$end, $price_arr);
 
   foreach ($seats as $_seats) {
     if(!empty($_seats)){
@@ -763,11 +814,17 @@ $fare               = wbtm_get_bus_price($start,$end, $price_arr);
         $user_address = $usr_inf[$counter]['wbtm_user_address'];
       }else{
         $user_address = "";
-      }
+      }      
       if(isset($usr_inf[$counter]['wbtm_user_gender'])){
         $user_gender = $usr_inf[$counter]['wbtm_user_gender'];
       }else{
         $user_gender = "";
+      }              
+      if(isset($usr_inf[$counter]['wbtm_extra_bag_qty'])){
+        $wbtm_extra_bag_qty = $usr_inf[$counter]['wbtm_extra_bag_qty'];
+        // $fare               = $fare + ($extra_bag_price * $wbtm_extra_bag_qty);
+      }else{
+        $wbtm_extra_bag_qty = 0;
       }      
 
 $check_before_add = wbtm_get_order_seat_check($bus_id,$order_id,$_seats,$b_time,$j_date);
@@ -789,10 +846,11 @@ if($check_before_add == 0){
             'user_phone'      => $user_phone,
             'user_gender'     => $user_gender,
             'user_address'    => $user_address,
+            'user_extra_bag'  => $wbtm_extra_bag_qty,
             'bus_start'       => $b_time,
             'user_start'      => $j_time,
             'seat'            => $_seats,
-            'bus_fare'        => $fare,
+            'bus_fare'        => 0,
             'journey_date'    => $j_date,
             'booking_date'    => $add_datetime,
             'status'          => 0,
@@ -810,6 +868,7 @@ if($check_before_add == 0){
             '%s',
             '%s',
             '%s',
+            '%d',
             '%s',
             '%s',
             '%s',
@@ -824,21 +883,6 @@ if($check_before_add == 0){
     }
     $counter++;
   }
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
 
 
@@ -955,14 +999,16 @@ function wbtm_get_seat_plan($current_plan){
 }
 
 function wbtm_buffer_time_check($bp_time,$date){
-     $bus_buffer_time = bus_get_option( 'bus_buffer_time', 'general_setting_sec', 0 );
-     date_default_timezone_set(get_option('timezone_string'));
-     $bus_start_time = date('H:i', strtotime($bp_time));
-     $start_bus = $date.' '.$bus_start_time;
-     $current_date_time = date('Y-m-d H:i');
-     $bus_starting_time = strtotime($start_bus)/3600;
-     $today_current_time = strtotime($current_date_time)/3600;
-     $diff = $bus_starting_time - $today_current_time;
+// Get the buffer time set by user
+  $bus_buffer_time = bus_get_option( 'bus_buffer_time', 'general_setting_sec', 0 );
+// Convert bus start time into date format 
+  $bus_start_time = date('H:i:s', strtotime($bp_time));
+// Make bus search date & bus start time as date format 
+  $start_bus = $date.' '.$bus_start_time;
+
+
+$diff = round((strtotime($start_bus) - strtotime(current_time('Y-m-d H:i:s')))/3600, 1);
+
      if($diff >= $bus_buffer_time){
       return 'yes';
     }else{
@@ -1083,3 +1129,128 @@ function wbtm_seat_plan(){
 }
 add_action('wp_ajax_wbtm_seat_plan', 'wbtm_seat_plan');
 add_action('wp_ajax_nopriv_wbtm_seat_plan', 'wbtm_seat_plan');
+
+
+function wbtm_bus_after_remove_from_cart($cart_item_key) {
+    // Your custom function
+    WC()->cart->empty_cart();
+}
+// add_action( 'woocommerce_cart_item_removed', 'wbtm_bus_after_remove_from_cart' );
+
+
+
+function wbtm_make_id($val){
+  return  str_replace("-","",$val);
+}
+
+
+function wbtm_seat_booking_js($id,$fare){
+?>
+<script>
+jQuery(document).ready(function ($) {
+
+$('#bus-booking-btn<?php echo $id; ?>').hide();
+
+    $(document).on('remove_selection<?php echo $id; ?>', function( e, seatNumber ) {
+
+        $( '#selected_list<?php echo $id; ?>_'    + seatNumber ).remove();
+        $( '#seat<?php echo $id; ?>_'             + seatNumber ).removeClass('seat<?php echo $id; ?>_booked');
+        $( '#seat<?php echo $id; ?>_'             + seatNumber ).removeClass('seat_booked');
+
+        wbt_calculate_total();
+        wbt_update_passenger_form();
+    })
+
+    $(document).on('click', '.seat<?php echo $id; ?>_booked', function () {
+        // $( document.body ).trigger( 'remove_selection<?php echo $id; ?>', [ $(this).data("seat") ] );
+    })
+
+    $(document).on('click', '.remove-seat-row<?php echo $id; ?>', function () {
+        $( document.body ).trigger( 'remove_selection<?php echo $id; ?>', [ $(this).data("seat") ] );
+    });
+
+    jQuery('#start_stops<?php echo $id; ?>').on('change', function () {
+        var start_time = jQuery(this).find(':selected').data('start');
+        jQuery('#user_start_time<?php echo $id; ?>').val(start_time);;
+    });
+
+
+
+    jQuery(".seat<?php echo $id; ?>_blank").on('click', function () {
+
+        if( jQuery(this).hasClass('seat<?php echo $id; ?>_booked') ) {
+            
+            jQuery( document.body ).trigger( 'remove_selection<?php echo $id; ?>', [ jQuery(this).data("seat") ] );
+            return;
+        }
+        
+        jQuery(this).addClass('seat<?php echo $id; ?>_booked');
+        jQuery(this).addClass('seat_booked');
+
+        var seat<?php echo $id; ?>_name   = jQuery(this).data("seat");
+        var seat<?php echo $id; ?>_class  = jQuery(this).data("sclass");
+        var fare        = <?php echo $fare; ?>;
+        var foo         = "<tr id='selected_list<?php echo $id; ?>_" + seat<?php echo $id; ?>_name + "'><td align=center><input type='hidden' name='seat_name[]' value='" + seat<?php echo $id; ?>_name + "'/>" + seat<?php echo $id; ?>_name + "</td><td align=center><input type='hidden' name='bus_fare<?php echo $id; ?>' value=" + fare + "><?php echo get_woocommerce_currency_symbol(); ?>" + fare + "</td><td align=center><a class='button remove-seat-row<?php echo $id; ?>' data-seat='" + seat<?php echo $id; ?>_name + "'>X</a></td></tr>";
+        
+        jQuery(foo).insertAfter('.list_head<?php echo $id; ?>');
+
+        var total_fare  = jQuery('.bus_fare<?php echo $id; ?>').val();
+        var rowCount    = jQuery('.selected-seat-list<?php echo $id; ?> tr').length - 2;
+        var totalFare   = (rowCount * fare);
+        
+        jQuery('#total_seat<?php echo $id; ?>_booked').html(rowCount);
+        jQuery('#tq<?php echo $id; ?>').val(rowCount);
+        jQuery('#totalFare<?php echo $id; ?>').html("<?php echo get_woocommerce_currency_symbol(); ?>" + totalFare);
+        jQuery('#tfi<?php echo $id; ?>').val("<?php echo get_woocommerce_currency_symbol(); ?>" + totalFare);
+if(totalFare>0){
+    jQuery('#bus-booking-btn<?php echo $id; ?>').show();
+
+}
+// alert(totalFare);
+        wbt_update_passenger_form();
+    });
+
+    function wbt_calculate_total(){
+
+        var fare        = <?php echo $fare; ?>;
+        var rowCount    = jQuery('.selected-seat-list<?php echo $id; ?> tr').length - 2;
+        var totalFare   = (rowCount * fare);
+
+        jQuery('#total_seat<?php echo $id; ?>_booked').html(rowCount);
+        jQuery('#tq<?php echo $id; ?>').val(rowCount);
+        jQuery('#totalFare<?php echo $id; ?>').html("<?php echo get_woocommerce_currency_symbol(); ?>" + totalFare);
+        jQuery('#tfi<?php echo $id; ?>').val(totalFare);
+    if(totalFare==0){
+        jQuery('#bus-booking-btn<?php echo $id; ?>').hide();
+    }
+// alert(totalFare);
+    }
+
+    function wbt_update_passenger_form(){
+
+        var input       = jQuery('#tq<?php echo $id; ?>').val() || 0;
+        var children    = jQuery('#divParent<?php echo $id; ?> > div').length || 0;
+
+        if (input < children) {
+            jQuery('#divParent<?php echo $id; ?>').empty();
+            children = 0;
+        }
+
+        for (var i = children + 1; i <= input; i++) {
+
+            jQuery('#divParent<?php echo $id; ?>').append(
+                jQuery('<div/>')
+                .attr("id", "newDiv" + i)
+                .html("<?php do_action('wbtm_reg_fields'); ?>")
+            );
+        }
+    }
+jQuery( "#view_panel_<?php echo $id; ?>" ).click(function() {
+  jQuery( "#admin-bus-details<?php echo $id; ?>" ).slideToggle( "slow", function() {
+    // Animation complete.
+  });
+});
+});
+</script>  
+  <?php
+}

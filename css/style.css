@@ -748,6 +748,36 @@ button{
 .bus-search-list .selected_route {
     margin-top: 0;
 }
+
+.wbtm_next_days_tab {
+    display: block;
+    overflow: hidden;
+    margin-bottom: 20px;
+}
+
+.wbtm_next_days_tab ul {
+    list-style: none;
+    display: block;
+    padding: 0;
+    margin: 0;
+}
+
+.wbtm_next_days_tab ul li {
+    display: inline-block;
+}
+
+.wbtm_next_days_tab ul li a {
+    background: #ccc;
+    padding: 10px 20px;
+    display: block;
+}
+
+.wbtm_next_days_tab .current-tab a {
+    background: #f1eded;
+}
+
+
+
 /* Responsive CSS
 =====================================================================*/
 @media only screen and (min-width: 768px) and (max-width: 990px) {}
@@ -833,12 +863,34 @@ button{
         width: 100%;
     }
 
-    table.bus-search-list {
-        display: none;
+    /*table.bus-search-list {*/
+    /*    display: none;*/
+    /*}*/
+    .wbtm-mobile-hide{
+        display:none;
     }
-
-    .bus-list-mobile {
+    .wbtm-mobile-hide{
+        display:none;
+    }
+    /*.bus-list-mobile {*/
+    /*    display: block;*/
+    /*}*/
+    
+    
+    .wbtm_next_days_tab ul li {
         display: block;
+    }
+    .wbtm_next_days_tab ul li a {
+        background: #ccc;
+        padding: 5px 10px;
+        display: block;
+    }
+        table.bus-seats {
+    margin: 0 auto;
+    }
+    .bus-seat-panel {
+        margin: 0 auto 40px;
+        text-align: center;
     }
 }
 
@@ -924,13 +976,30 @@ button{
         width: 100%;
     }
 
-    table.bus-search-list {
-        display: none;
+    /*table.bus-search-list {*/
+    /*    display: none;*/
+    /*}*/
+    .wbtm-mobile-hide{
+        display:none;
     }
-
-    .bus-list-mobile {
+    /*.bus-list-mobile {*/
+    /*    display: block;*/
+    /*}*/
+    .wbtm_next_days_tab ul li {
         display: block;
     }
+    .wbtm_next_days_tab ul li a {
+        background: #ccc;
+        padding: 5px 10px;
+        display: block;
+    }
+    table.bus-seats {
+    margin: 0 auto;
+    }
+    .bus-seat-panel {
+        margin: 0 auto 40px;
+        text-align: center;
+    }    
 }
 
 @media (max-width: 319px) {
@@ -1014,12 +1083,29 @@ button{
         width: 100%;
     }
 
-    table.bus-search-list {
-        display: none;
+    /*table.bus-search-list {*/
+    /*    display: none;*/
+    /*}*/
+    .wbtm-mobile-hide{
+        display:none;
     }
-
-    .bus-list-mobile {
+    /*.bus-list-mobile {*/
+    /*    display: block;*/
+    /*}*/
+    .wbtm_next_days_tab ul li {
         display: block;
+    }
+    .wbtm_next_days_tab ul li a {
+        background: #ccc;
+        padding: 5px 10px;
+        display: block;
+    }
+    table.bus-seats {
+    margin: 0 auto;
+    }
+    .bus-seat-panel {
+        margin: 0 auto 40px;
+        text-align: center;
     }
 }
 
