@@ -1,5 +1,5 @@
 === Bus Ticket Booking with Seat Reservation ===
-Contributors: magepeopleteam, aamahin
+Contributors: magepeopleteam, aamahin, shohan777
 Tags: bus ticket booking with seat reservation,bus ticket booking for wordpress,woocommerce
 seat reservation for wordpress woocommerce
 Requires at least: 4.5
@@ -287,3 +287,54 @@ Yes We like to hear from our customer, If you want to add any customization or y
 ==> Mobile seat selection feature now availabe in search page
 ==> Removed past date from the Operational on day list in the bus details page
 . - 21 Aug 2019*
+
+= 2.0 =
+* Update List:
+==> This is a Big update, we suggest you to backup your date before update to this Version
+==> New UI
+==> Ajax search field load
+==> Improved Performance
+==> Double Decker seat plan added
+==> Many bug fixed
+. - 24 Aug 2020*
+
+= 2.1 =
+* Update List:
+==> Adult & Child Seat Feature Added
+==> Translation Issue fixed for Translation setting page
+==> Improved Performance
+==> Code Optimize
+. - 08 Sep 2020*
+
+= 2.2 =
+* Update List:
+==> Double Booking Issue fixed
+==> Ajax not working mobile issue fixed
+==> Date issue fixed
+==> Code Optimize
+==> Some minor bug fixed
+. - 12 Sep 2020*
+
+= 2.3 =
+* Update List:
+==> Code Optimize
+==> Some minor bug fixed
+. - 14 Sep 2020*
+
+= 2.5 =
+* Update List:
+==> Code Optimize
+==> Some minor bug fixed
+==> Return Discount Price rule added
+==> Infant ticket type added
+==> Design issue fixed
+. - 19 Oct 2020*
+
+= 2.6 =
+* Update List:
+==> Booked seat not showing issue fixed
+==> Code Optimize
+==> Some minor bug fixed
+==> Return Discount Price issue fixed
+==> Design issue fixed
+. - 03 Nov 2020*
