@@ -4,9 +4,9 @@ if (!defined('ABSPATH')) {
 } // Cannot access pages directly.
 class WBTM_Shortcode {
     public function __construct() {
-        add_shortcode('wbtm-bus-list', array($this, 'wbtm_bus_list'));
-        add_shortcode('wbtm-bus-search-form', array($this, 'wbtm_bus_search_form'));
-        add_shortcode('wbtm-bus-search', array($this, 'wbtm_bus_search'));
+        //add_shortcode('wbtm-bus-list', array($this, 'wbtm_bus_list'));
+       // add_shortcode('wbtm-bus-search-form', array($this, 'wbtm_bus_search_form'));
+        //add_shortcode('wbtm-bus-search', array($this, 'wbtm_bus_search'));
     }
 
     // Shortcode for Showing Bus List....
@@ -113,7 +113,7 @@ class WBTM_Shortcode {
         ob_start();
 
         do_action('woocommerce_before_single_product');
-            mage_bus_search_page(); 
+            mage_bus_search_page();
         do_action('wbtm_after_search_result_section',$params);
         return ob_get_clean();
     }

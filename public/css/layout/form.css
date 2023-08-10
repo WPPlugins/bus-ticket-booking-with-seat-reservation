@@ -1,6 +1,13 @@
-form.mage_form {}
 form.mage_form label {margin: var(--default-mp-xs) 0 0 0;text-transform: capitalize;position: relative;}
 form.mage_form label p {width: 100%;margin: 0 0 var(--default-mp-xs) var(--default-mp-xs);}
+form.mage_form label .mage-clear-date {
+    position: absolute;
+    right: 7px;
+    top: 56%;
+    color: red;
+    font-weight: bold;
+    cursor: pointer;
+}
 form.mage_form button[class*='mage_button'] {height: 40px;}
 .mage_form_control {
     width: 100%;color: #222;
@@ -10,7 +17,7 @@ form.mage_form button[class*='mage_button'] {height: 40px;}
     font-size: var(--default-font-size) !important;
 }
 /****************/
-.mage_form_list {margin: var(--default-mp) 0 0 0;position: relative;}
+.mage_form_list {margin: var(--default-mp) 0 0 0;}
 .mage_form_list textarea.mage_form_control { height: auto !important;}
 /******* group form*********/
 .mage_group_input {width: 100%;padding: 0 0 var(--default-mp-xs) 0;}
@@ -18,21 +25,21 @@ div.mage_group_input label {width: auto;padding: 0 var(--default-mp) 0 0;}
 div.mage_group_input label input[type='checkbox'] {margin: 0 var(--default-mp-xs);}
 /******* input as a select*********/
 div.mage_form_list .mage_input_select .mage_form_control:focus {border-color: var(--default-border-color);}
-div.mage_input_select{position: relative;}
-ul.mage_input_select_list {
+div[class^="mage"] ul.mage_input_select_list {
     display: none;z-index: 111;overflow: auto;max-height: 250px;height: auto;width: 100%;margin: 1px 0 0 0 !important;padding: 10px !important;
     position: absolute;left: 0;top: 100%;right: 0;
     border: 1px solid var(--default-border-color);
     background-color: var(--default-content-bg);
+    min-width: 200px;
 }
-ul.mage_input_select_list li {padding: 10px;cursor: pointer;border-bottom: 1px solid var(--default-border-color);margin: 0;list-style-type: none;}
-ul.mage_input_select_list li:last-child {border-bottom: none;}
-ul.mage_input_select_list li:hover {background-color: #777;color: #fff;}
+ul.mage_input_select_list li {padding: 10px;cursor: pointer;margin: 0;list-style-type: none;display:block;border-bottom: 1px solid var(--default-border-color);}
+ul.mage_input_select_list li:hover {color: var(--default-active-color);}
 /*****Form horizontal*******/
 .mage_form_horizontal {max-width: 500px;margin: 0 auto;}
 /*****Form inline*******/
 .mage_form_inline {padding: 15px;margin: 15px 0 0 0;}
-.mage_form_inline .mage_form_list {width: 100%;margin: 0 5px;}
+.mage_form_inline .mage_form_list {width: 100%;margin: 0 5px;min-width: 150px;position: relative;}
+.mage_form_inline .mage_form_list label span {font-family: inherit;font-size: 13px}
 /********Form Horizontal**************/
 .mage_form_horizontal {max-width: 500px;width: 100%;margin: 0 auto;padding: var(--default-mp);}
 /*****Form Qty inc dec*******/
@@ -43,35 +50,6 @@ div.mage_form_qty .mage_form_control {width: 50%;border-top: none !important;bor
 .mage_form {
     position: relative;
 }
-
-.mage-form-sm .mage_form_list {
-    max-width: calc(50% - 10px)
-}
-.mage-form-lg .mage_form_list {
-    max-width: calc(20% - 10px)
-}
-.mage-form-sm .mage_form_list:last-child {
-    max-width: 100%;
-}
-.mage-form-sm .mage_form_list .mage_input_select_list {
-    top: 70px;
-}
-
-.activeMageSelect:after {
-    content: '';
-    position: absolute;
-    border-left: 3px solid transparent;
-    border-right: 3px solid transparent;
-    border-bottom: 5px solid red;
-    top: 97%;
-    left: 0;
-    display: block;
-    z-index: 99999;
-    right: 0;
-    width: 3px;
-    margin: 0 auto;
-}
-
 input[type="text"].mage_form_control::-webkit-input-placeholder {
     color: #bdd1ff;
 }

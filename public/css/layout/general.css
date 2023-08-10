@@ -1,4 +1,4 @@
-*, *::after, *::before {
+ *, *::after, *::before {
     -webkit-box-sizing: border-box;
     box-sizing: border-box;
 }
@@ -16,7 +16,8 @@ div.mage_container {
 }
 div.mage_row {min-height: 1px;}
 
-div[class^='mage'] *:not(table *) {display: block;line-height: 1.25 !important;}
+div[class^='mage'] div {display: block;line-height: 1.25 !important;}
+div[class^='mage'] * {line-height: 1.25 !important;}
 
 div[class^='mage'] h1,
 div[class^='mage'] h2,
@@ -27,10 +28,6 @@ div[class^='mage'] h6,
 div[class^='mage'] p,
 div[class^='mage'] form.mage_form,
 div[class^='mage'] ul {margin: 0;padding: 0;color: inherit;}
-div[class^='mage'] form.mage_form {
-    margin-top: 20px;
-}
-
 
 [class^='mage'] a,
 [class^='mage'] a:hover {text-decoration: none;}

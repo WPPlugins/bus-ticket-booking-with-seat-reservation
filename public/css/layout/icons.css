@@ -1,4 +1,4 @@
-[class*='mage_icon']{display: inline-block;}
+div[class^="mage"] [class*='mage_icon']{display: inline-block;}
 
 
 [class*='mage_icon_circle']{

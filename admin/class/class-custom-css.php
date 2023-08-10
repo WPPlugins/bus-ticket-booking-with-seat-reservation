@@ -39,11 +39,13 @@ ul.mage_list_inline li a {
 button.mage_button_xs.mage_bus_details_toggle {
     background: <?php echo wbtm_get_style('wbtm_view_seat_btn_bg_color','#0a4b78'); ?>;
     color:<?php echo wbtm_get_style('wbtm_view_seat_btn_text_color','#fff'); ?>;
+    border-color: <?php echo wbtm_get_style('wbtm_view_seat_btn_bg_color','#0a4b78'); ?>;
 }
 
 form.mage_form button[class*='mage_button'] {
     background: <?php echo wbtm_get_style('wbtm_book_now_btn_bg_color','#0a4b78'); ?>;
     color:<?php echo wbtm_get_style('wbtm_book_now_btn_text_color','#fff'); ?>;
+    border: 1px solid <?php echo wbtm_get_style('wbtm_book_now_btn_bg_color','#0a4b78'); ?>;
 }
 form.mage_form button[class*='mage_button_search'] {
     color: <?php echo wbtm_get_style('wbtm_search_btn_text_color','#fff'); ?>;
@@ -54,7 +56,10 @@ form.mage_form button[class*='mage_button_search'] {
     background: <?php echo wbtm_get_style('wbtm_search_list_bus_details_title_bg_color','#ddd'); ?>;
     color:<?php echo wbtm_get_style('wbtm_search_list_bus_details_title_text_color','#000'); ?>!important;
 }
-
+form.mage_form .mage_form_list .mage_input_select_list,
+form.mage_form .mage_form_list #wbtm_show_msg {
+    color: <?php echo wbtm_get_style('wbtm_form_route_item_color','#333'); ?>;;
+}
 </style>
 <?php
     echo ob_get_clean();

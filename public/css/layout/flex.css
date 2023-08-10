@@ -2,13 +2,15 @@
 div.mage_form_qty,
 div[class*="mage_qty"]{display: -webkit-flex !important;display: flex !important;}
 
-[class*='mage'] div[class*='flex'],[class*='mage'] [class*='flex'],
+[class^='mage'] div[class*='flex'],[class^='mage'] [class*='flex'],
+.mage .flexEqual,
 div.mage_row,
 [class*='alignCenter'],
 [class*='justifyCenter'],
 [class*='justifyAround'],
 [class*='justifyBetween'],
-[class*='mage'] label,
+.mage label,
+[class^='mage'] label,
 div.mage_group_input,
 [class^='mage'] button[class*='mage_button'],
 [class*='defaultLoaderFixed'],
@@ -25,7 +27,7 @@ ul.mage-list-double{
 [class*='flexCenter'],
 [class*='alignCenter'],
 [class*="mage_qty"],
-[class*='mage'] label,
+[class^='mage'] label,
 [class^='mage'] button[class*='mage_button'],
 [class*='defaultLoaderFixed'],
 div.mage_slide_indicator_area{-webkit-align-items: center;align-items: center;}
@@ -41,4 +43,4 @@ div.mage_slide_indicator_area{-webkit-justify-content: center;justify-content: c
 
 [class*='justifyAround']{-webkit-justify-content: space-around;justify-content: space-around;}
 
-[class*='column']{-webkit-flex-flow: column;flex-flow: column;}
+[class^='mage'] [class*='_column']{-webkit-flex-flow: column;flex-flow: column;}

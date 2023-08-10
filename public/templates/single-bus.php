@@ -3,20 +3,26 @@ get_header();
 the_post();
 $id = get_the_id();
 $values = get_post_custom($id);
+/**
+ * Hook: wbtm_before_single_bus_search_page.
+ */
+do_action('wbtm_before_single_bus_search_page');
 ?>
-    <div class="mage mage_single_bus_search_page">
+    <div class="mage mage_single_bus_search_page" data-busId="<?php echo $id; ?>">
         <?php do_action('woocommerce_before_single_product'); ?>
         <div class="post-content-wrap">
-        <?php echo the_content();?>
+            <?php echo the_content();?>
         </div>
         <div class="mage_default">
             <div class="flexEqual">
-                <div class="mage_xs_full"><?php the_post_thumbnail('full'); ?></div>
+                <?php $alt_image = (wp_get_attachment_url(mage_bus_setting_value('alter_image' )))?wp_get_attachment_url(mage_bus_setting_value('alter_image' )):'https://i.imgur.com/807vGSc.png'; ?>
+                <div class="mage_xs_full"><?php echo has_post_thumbnail()?the_post_thumbnail('full'): "<img width='557' height='358' src=".$alt_image .">" ?></div>
+
                 <div class="ml_25 mage_xs_full">
                     <div class="mage_default_bDot">
                         <h4><?php the_title(); ?><small>( <?php echo $values['wbtm_bus_no'][0]; ?> )</small></h4>
-                        <h6 class="mar_t_xs"><strong><?php _e('Bus Type :', 'bus-ticket-booking-with-seat-reservation'); ?></strong><?php echo mage_bus_type(); ?></h6>
-                        <h6 class="mar_t_xs"><strong><?php _e('Passenger Capacity :', 'bus-ticket-booking-with-seat-reservation'); ?></strong><?php echo mage_bus_total_seat(); ?></h6>
+                        <h6 class="mar_t_xs"><strong><?php echo mage_bus_setting_value('bus_menu_label', 'Bus') . ' ' . __('Type', 'bus-ticket-booking-with-seat-reservation'); ?>:</strong><?php echo mage_bus_type(); ?></h6>
+                        <h6 class="mar_t_xs"><strong><?php _e('Passenger Capacity :', 'bus-ticket-booking-with-seat-reservation'); ?></strong><?php echo mage_bus_total_seat_new(); ?></h6>
                         <?php if (mage_bus_run_on_date(false) && isset($_GET['bus_start_route']) && ($_GET['bus_end_route']) && ($_GET['j_date'])) { ?>
                             <h6 class="mar_t_xs">
                                 <span><?php _e('Fare :', 'bus-ticket-booking-with-seat-reservation'); ?></span>
@@ -60,102 +66,74 @@ $values = get_post_custom($id);
             if(isset($params)) {
                 $target = $params['search-page'] ? $params['search-page'] : $global_target;
             } else {
-                $target = $global_target;
+               $target = $global_target;
             }
 
             mage_bus_search_form_only(true, $target); ?>
         </div>
         <?php
         //  if (mage_bus_run_on_date(false) && isset($_GET['bus_start_route']) && ($_GET['bus_end_route']) && ($_GET['j_date'])) { 
-         if (isset($_GET['bus_start_route']) && ($_GET['bus_end_route']) && ($_GET['j_date'])) { 
+         if (isset($_GET['bus_start_route']) && ($_GET['bus_end_route']) && ($_GET['j_date'])) {
             
             $start = $_GET['bus_start_route'];
             $end = $_GET['bus_end_route'];
             $j_date = $_GET['j_date'];
-            $j_date = mage_convert_date_format($j_date, 'Y-m-d');
-
+            $j_date = mage_wp_date($j_date, 'Y-m-d');
+            $r_date = isset($_GET['r_date']) ? $_GET['r_date'] : null;
+            if($r_date) {
+                $r_date = mage_wp_date($r_date, 'Y-m-d');
+            }
             $check_has_price = mage_bus_seat_price($id, $start, $end, false);
-            // Buffer Time Calculation
-            $bus_bp_array = get_post_meta($id, 'wbtm_bus_bp_stops', true);
-            $bus_bp_array = unserialize($bus_bp_array);
-            $bp_time = $wbtmmain->wbtm_get_bus_start_time($start, $bus_bp_array);
-            $is_buffer = $wbtmmain->wbtm_buffer_time_check($bp_time, date('Y-m-d', strtotime($j_date)));
-            // Buffer Time Calculation END
-
-            $single_offday = false;
             $has_bus = false;
+            $has_bus_return = false;
 
-            // Is Bus Show or not
-            if( $is_buffer == 'yes' ) {
-                // Operational on day
-                $on_date = mage_bus_on_date($id, $j_date);
-                
-                if( $on_date == 'no' ) {
-                    // Operational off day
-                    $offday_start = get_post_meta($id, 'wbtm_od_start', true);
-                    $offday_end = get_post_meta($id, 'wbtm_od_end', true);
+            $bus_bp_array = get_post_meta($id, 'wbtm_bus_bp_stops', true) ? get_post_meta($id, 'wbtm_bus_bp_stops', true) : [];
+            $bus_bp_array = maybe_unserialize($bus_bp_array);
 
-                    // Day Off
-                    $day_off = mage_check_search_day_off($id, $j_date);
-                    
-                    if($offday_start != null) {
-                        $offday_start = date('Y-m-d', strtotime($offday_start));
-                        if($offday_end != null) {
-                            $offday_end = date('Y-m-d', strtotime($offday_end));
-                            $single_offday = false;
-                        } else {
-                            $offday_end = '';
-                            $single_offday = true;
-                        }
-                    } else {
-                        $offday_start = '';
-                        $offday_end = '';
-                        $single_offday = true;
-                    }
-
-
-                    if($single_offday) { // Only single date
-                        if( $j_date != $offday_start && $day_off === false ) {
-                            $has_bus = true;
-                        }
-                    } else { // Date range
-                        if( ($j_date >= $offday_start) && ($j_date <= $offday_end) ) {
-                            // Bus off
-                        } else {
-                            if(!$day_off) {
-                                $has_bus = true;
-                            }
-                        }
-                    }
-                    // Operational off day END
-                } elseif( $on_date == 'yes' ) {
-                    mage_bus_search_item($return, $id);
-                    $has_bus = true;
-                } else {
-                    // echo 'no bus';
+            if($bus_bp_array) {
+                $has_bus = mage_single_bus_show($id, $start, $end, $j_date, $bus_bp_array, $has_bus);
+                if($r_date) {
+                    $has_bus_return = mage_single_bus_show($id, $end, $start, $r_date, $bus_bp_array, true);
                 }
             }
 
-        ?>
-            <div class="mage_bus_item <?php echo mage_bus_in_cart(false) ? 'mage_bus_in_cart' : ''; ?>">
-                <?php
+            // Final
 
-                if ($has_bus && $check_has_price) {
+             mage_next_date_suggestion_single(false, true, $target);
 
-                    mage_next_date_suggestion(false, true);
-                    mage_bus_route_title(false);
-                    mage_bus_item_seat_details(false);
 
+            if ($has_bus && $check_has_price !== '') {
+
+                mage_bus_search_item(false, $id);
+
+            } else {
+                echo '<div class="wbtm-warnig">';
+                _e("This", 'bus-ticket-booking-with-seat-reservation');
+                echo ' '.mage_bus_setting_value('bus_menu_label', 'Bus').' ';
+                _e("isn't available on this search criteria, Please try", 'bus-ticket-booking-with-seat-reservation');
+                echo '</div>';
+            }
+
+            if($r_date) {
+                if ($has_bus_return && $check_has_price) {
+                    echo '<div class="wbtm_return_header">'.__("Return Trip", "bus-ticket-booking-with-seat-reservation").'</div>';
+                    mage_bus_search_item(true, $id);
+    
                 } else {
                     echo '<div class="wbtm-warnig">';
-                    _e('This bus available only in the particular date. :) ', 'bus-ticket-booking-with-seat-reservation');
+                    _e("This", 'bus-ticket-booking-with-seat-reservation');
+                    echo ' '.mage_bus_setting_value('bus_menu_label', 'Bus').' ';
+                    _e('available only in the particular date. :) ', 'bus-ticket-booking-with-seat-reservation');
                     echo '</div>';
                 }
-                ?>
-            </div>
-        <?php } ?>
+            }
+        } 
+        ?>
     </div>
 
-
 <?php
+/**
+ * Hook: wbtm_after_single_bus_search_page.
+ */
+do_action('wbtm_after_single_bus_search_page');
 get_footer();

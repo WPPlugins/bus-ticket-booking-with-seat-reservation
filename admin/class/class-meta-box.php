@@ -3,19 +3,156 @@ if (!defined('ABSPATH')) exit;  // if direct access
 
 class WBTMMetaBox
 {
-
     public function __construct()
     {
-        $this->meta_boxs();
-        add_action('add_meta_boxes', array($this, 'wbtm_bus_meta_box_add'));
+
+        // Custom Metabox
+        add_action('add_meta_boxes', array($this, 'add_meta_box_func'));
+        // Tab lists
+        add_action('wbtm_meta_box_tab_name', array($this, 'wbtm_add_meta_box_tab_name'), 20);
+        // Tab Contents
+        add_action('wbtm_meta_box_tab_content', array($this, 'wbtm_add_meta_box_tab_content'), 10);
         add_action('save_post', array($this, 'wbtm_bus_seat_panels_meta_save'));
         add_action('admin_menu', array($this, 'wbtm_remove_post_custom_fields'));
+        /*Bus stop ajax*/
+        add_action('wp_ajax_wbtm_add_bus_stope', [$this, 'wbtm_add_bus_stope']);
+        add_action('wp_ajax_nopriv_wbtm_add_bus_stope', [$this, 'wbtm_add_bus_stope']);
+
+        /*Bus stop ajax*/
+        add_action('wp_ajax_wbtm_add_pickup', [$this, 'wbtm_add_pickup']);
+        add_action('wp_ajax_nopriv_wbtm_add_pickup', [$this, 'wbtm_add_pickup']);
     }
 
-    public function wbtm_bus_meta_box_add()
+    /*Add Bus stop ajax function*/
+    public function wbtm_add_bus_stope()
     {
-        add_meta_box('wbtm-bus-ticket-type', '<span class="dashicons dashicons-id" style="color: #0071a1;"></span>Bus Ticket Panel', array($this, 'wbtm_bus_ticket_type'), 'wbtm_bus', 'normal', 'high');
+        if (isset($_POST['name'])) {
+            $terms = wp_insert_term($_POST['name'], 'wbtm_bus_stops', $args = array('description' => $_POST['description']));
+
+            if ( is_wp_error($terms) ) {
+                echo json_encode(array(
+                    'text' => 'error'
+                ));
+            }else{
+                echo json_encode(array(
+                    'text' => $_POST['name'],
+                    'term_id' => $terms['term_id']
+                ));
+            }
+        }
+        die();
     }
+
+    /*Add Pickup ajax function*/
+    public function wbtm_add_pickup()
+    {
+        if (isset($_POST['name'])) {
+            $terms = wp_insert_term($_POST['name'], 'wbtm_bus_pickpoint', $args = array('description' => $_POST['description']));
+
+            if ( is_wp_error($terms) ) {
+                echo json_encode(array(
+                    'text' => 'error'
+                ));
+            }else{
+                echo json_encode(array(
+                    'text' => $_POST['name'],
+                    'term_id' => $terms['term_id']
+                ));
+            }
+        }
+        die();
+    }
+
+    public function add_meta_box_func()
+    {
+
+        $bus_information =  mage_bus_setting_value('bus_menu_label', 'Bus').__(' Information :', 'bus-ticket-booking-with-seat-reservation');
+
+        add_meta_box('wbtm_add_meta_box', '<span class="dashicons dashicons-info"></span>'.$bus_information . get_the_title(get_the_id()), array($this, 'mp_event_all_in_tab'), 'wbtm_bus', 'normal', 'high');
+    }
+
+
+    public function mp_event_all_in_tab()
+    {
+        $post_id = get_the_id();
+        ?>
+
+        <div class="mp_event_all_meta_in_tab mp_event_tab_area">
+            <div class="mp_tab_menu">
+                <ul>
+                    <?php do_action('wbtm_meta_box_tab_name', $post_id); ?>
+                </ul>
+            </div>
+            <div class="mp_tab_details">
+                <?php do_action('wbtm_meta_box_tab_content', $post_id); ?>
+            </div>
+        </div>
+        <?php
+    }
+
+    // Tab lists
+    public function wbtm_add_meta_box_tab_name($tour_id)
+    {
+        $vehicle_name = mage_bus_setting_value('bus_menu_label', 'Bus');
+        $label_bus_configuration = $vehicle_name . ' ' . __('Configuration', 'bus-ticket-booking-with-seat-reservation');
+        ?>
+        <li data-target-tabs="#wbtm_ticket_panel" class="active">
+            <i class="fas fa-sliders-h"></i>&nbsp;&nbsp;<?php echo $label_bus_configuration; ?>
+        </li>
+        <li class="wbtm_routing_tab" data-target-tabs="#wbtm_routing">
+            <i class="fas fa-map-marked-alt"></i>&nbsp;&nbsp;<?php echo __('Routing', 'bus-ticket-booking-with-seat-reservation'); ?>
+        </li>
+        <li data-target-tabs="#wbtm_seat_price" class="ra_seat_price">
+            <span class="dashicons dashicons-money-alt"></span>&nbsp;&nbsp;<?php _e('Seat price', 'bus-ticket-booking-with-seat-reservation'); ?>
+        </li>
+
+        <li class="wbtm_pickuppoint_tab" data-target-tabs="#wbtm_pickuppoint">
+            <span class="dashicons dashicons-flag"></span>&nbsp;&nbsp;<?php echo __('Pickup Point', 'bus-ticket-booking-with-seat-reservation'); ?>
+        </li>
+
+        <li data-target-tabs="#wbtm_bus_off_on_date">
+            <span class="dashicons dashicons-calendar-alt"></span>&nbsp;&nbsp;<?php echo $vehicle_name . ' ' . __('Onday & Offday', 'bus-ticket-booking-with-seat-reservation'); ?>
+        </li>
+
+        <?php if (get_option('woocommerce_calc_taxes') == 'yes') { ?>
+        <li data-target-tabs="#wbtm_bus_tax">
+            <span class="dashicons dashicons-admin-settings"></span>&nbsp;&nbsp;<?php _e('Tax', 'bus-ticket-booking-with-seat-reservation'); ?>
+        </li>
+    <?php } ?>
+
+        <?php if (is_plugin_active('mage-partial-payment-pro/mage_partial_pro.php')) : ?>
+        <li data-target-tabs="#_mep_pp_deposits_type">
+            <span class=""></span>&nbsp;&nbsp;<?php _e('Partial Payment', 'bus-ticket-booking-with-seat-reservation'); ?>
+        </li>
+    <?php endif;
+    }
+
+    // Tab Contents
+    public function wbtm_add_meta_box_tab_content($tour_id)
+    {
+        global $post;
+        $values = get_post_custom($post->ID);
+        $show_pickup_point = array_key_exists('show_pickup_point', $values) ? $values['show_pickup_point'][0] : '';
+
+        $show_extra_service = array_key_exists('show_extra_service', $values) ? $values['show_extra_service'][0] : '';
+
+        $weekly_offday = maybe_unserialize(get_post_meta($post->ID, 'weekly_offday', true));
+
+
+        $this->wbtmRouting();
+        $this->wbtmPricing();
+
+
+
+        require_once WBTM_PLUGIN_DIR . 'admin/template/meta_box_tab_content.php';
+    }
+
+    // END*****************
+
+    // public function wbtm_bus_meta_box_add()
+    // {
+    //     add_meta_box('wbtm-bus-ticket-type', '<span class="dashicons dashicons-id" style="color: #0071a1;"></span>Bus Ticket Panel', array($this, 'wbtm_bus_ticket_type'), 'wbtm_bus', 'normal', 'high');
+    // }
 
     function wbtm_remove_post_custom_fields()
     {
@@ -25,389 +162,298 @@ class WBTMMetaBox
         remove_meta_box('wbtm_bus_routediv', 'wbtm_bus', 'side');
     }
 
+    function wbtm_tax($post_id)
+    {
+        // echo $post_id;
+        $values = get_post_custom($post_id);
+        wp_nonce_field('mep_event_reg_btn_nonce', 'mep_event_reg_btn_nonce');
+        if (array_key_exists('_tax_status', $values)) {
+            $tx_status = $values['_tax_status'][0];
+        } else {
+            $tx_status = '';
+        }
+
+        if (array_key_exists('_tax_class', $values)) {
+            $tx_class = $values['_tax_class'][0];
+        } else {
+            $tx_class = '';
+        }
+        ?>
+        <table>
+            <tr>
+                <th><span><?php _e('Tax status:', 'bus-ticket-booking-with-seat-reservation'); ?></span></th>
+                <td colspan="3">
+                    <label>
+                        <select class="mp_formControl" name="_tax_status">
+                            <option value="taxable" <?php echo ($tx_status == 'taxable') ? 'selected' : ''; ?>><?php _e('Taxable', 'bus-ticket-booking-with-seat-reservation'); ?></option>
+                            <option value="shipping" <?php echo ($tx_status == 'shipping') ? 'selected' : ''; ?>><?php _e('Shipping only', 'bus-ticket-booking-with-seat-reservation'); ?></option>
+                            <option value="none" <?php echo ($tx_status == 'none') ? 'selected' : ''; ?>><?php _e('None', 'bus-ticket-booking-with-seat-reservation'); ?></option>
+                        </select>
+                    </label>
+                </td>
+            </tr>
+            <tr>
+                <th><span><?php _e('Tax class:', 'bus-ticket-booking-with-seat-reservation'); ?></span></th>
+                <td colspan="3">
+                    <label>
+                        <select class="mp_formControl" name="_tax_class">
+                            <option value="standard" <?php echo ($tx_class == 'standard') ? 'selected' : ''; ?>><?php _e('Standard', 'bus-ticket-booking-with-seat-reservation'); ?></option>
+                            <?php $this->get_all_tax_list($tx_class); ?>
+                        </select>
+                    </label>
+                    <p class="event_meta_help_txt">
+                        <?php _e('To add any new tax class , Please go to WooCommerce ->Settings->Tax Area', 'bus-ticket-booking-with-seat-reservation'); ?>
+                    </p>
+                </td>
+            </tr>
+        </table>
+        <?php
+    }
+
+    function partial_payment($post_id)
+    {
+        $values = get_post_custom($post_id);
+
+        do_action('wcpp_partial_product_settings', $values);
+    }
+
+    function get_all_tax_list($current_tax = null)
+    {
+        global $wpdb;
+        $table_name = $wpdb->prefix . 'wc_tax_rate_classes';
+        $result = $wpdb->get_results("SELECT * FROM $table_name");
+
+        foreach ($result as $tax) {
+            ?>
+            <option value="<?php echo $tax->slug; ?>" <?php if ($current_tax == $tax->slug) {
+                echo 'Selected';
+            } ?>><?php echo $tax->name; ?></option>
+            <?php
+        }
+    }
+
 
     public function wbtm_bus_ticket_type()
     {
         global $post, $wbtmmain;
         $values = get_post_custom($post->ID);
-        // $mep_bus_seat     = get_post_meta($post->ID, 'wbtm_bus_seat', true);
+
+        $wbtm_seat_type_conf = array_key_exists('wbtm_seat_type_conf', $values) ? $values['wbtm_seat_type_conf'][0] : 'wbtm_seat_plan';
+
+        $coach_no = array_key_exists('wbtm_bus_no', $values) ? $values['wbtm_bus_no'][0] : '';
+        $total_seat = array_key_exists('wbtm_total_seat', $values) ? $values['wbtm_total_seat'][0] : '';
+        $as_driver = array_key_exists('as_driver', $values) ? $values['as_driver'][0] : null;
+
+        $wbtm_general_same_bus_return = array_key_exists('wbtm_general_same_bus_return', $values) ? $values['wbtm_general_same_bus_return'][0] : '';
+
+        $show_boarding_time = array_key_exists('show_boarding_time', $values) ? $values['show_boarding_time'][0] : 'yes';
+        $show_dropping_time = array_key_exists('show_dropping_time', $values) ? $values['show_dropping_time'][0] : 'yes';
+        $show_upper_desk = array_key_exists('show_upper_desk', $values) ? $values['show_upper_desk'][0] : '';
+
+
+        $subscription_type = array_key_exists('mtsa_subscription_route_type', $values) ? $values['mtsa_subscription_route_type'][0] : 'wbtm_city_zone';
+
+        $mtpa_car_type = array_key_exists('mtpa_car_type', $values) ? $values['mtpa_car_type'][0] : '';
+
+       // echo mage_bus_setting_value('bus_menu_label', 'Bus');exit;
+
+        $settings = get_option('wbtm_bus_settings');
+       // echo '<pre>';print_r($settings); echo '<pre>';die;
+        $same_bus_return_val = isset($settings['same_bus_return_setting']) ? $settings['same_bus_return_setting'] : 'disable';
+
+        $zero_price_allow = array_key_exists('zero_price_allow', $values) ? $values['zero_price_allow'][0] : 'no';
+
+        require_once WBTM_PLUGIN_DIR . 'admin/template/bus_configuration.php';
+
+
+    }
+
+
+
+
+    public function wbtmRouting()
+    {
+        global $post;
+        $wbbm_bus_bp = maybe_unserialize(get_post_meta($post->ID, 'wbtm_bus_bp_stops', true));
+
+
+
+       // echo '<pre>';print_r($wbbm_bus_bp);echo '<pre>';die;
+        $wbtm_bus_next_stops = maybe_unserialize(get_post_meta($post->ID, 'wbtm_bus_next_stops', true));
+
+        $wbbm_bus_bp_return = maybe_unserialize(get_post_meta($post->ID, 'wbtm_bus_bp_stops_return', true));
+        $wbtm_bus_next_stops_return = maybe_unserialize(get_post_meta($post->ID, 'wbtm_bus_next_stops_return', true));
+
+        $values = get_post_custom($post->ID);
+
+        $get_terms_default_attributes = array(
+            'taxonomy' => 'wbtm_bus_stops',
+            'hide_empty' => false
+        );
+        $terms = get_terms($get_terms_default_attributes);
+
+        // Global Setting
+        $settings = get_option('wbtm_bus_settings');
+        $route_disable_switch = isset($settings['route_disable_switch']) ? $settings['route_disable_switch'] : 'off';
+
+
+        $routing_info = esc_html('Boarding Time & Dropping Time should not be empty.', 'bus-ticket-booking-with-seat-reservation');
+        $routing_info .= '<br>';
+        $routing_info .= esc_html('If you set those field empty you might get unwanted result.', 'bus-ticket-booking-with-seat-reservation');
+        $routing_info .= '<br>';
+        $routing_info .= esc_html('If you want to hide dropping time from your customer.', 'bus-ticket-booking-with-seat-reservation');
+        $routing_info .= '<br>';
+        $routing_info .= esc_html('Just set "Show dropping time" to "no" from Bus configuration tab.', 'bus-ticket-booking-with-seat-reservation');
+
+
+
+        require_once WBTM_PLUGIN_DIR . 'admin/template/routing.php';
+
+
+    }
+
+    public function wbtmPricing()
+    {
+
+        global $wbtmmain, $wbtmcore, $post;
+
+        $settings = get_option('wbtm_bus_settings');
+        $val = isset($settings['bus_return_discount']) ? $settings['bus_return_discount'] : 'no';
+        if ($val == 'yes') {
+            $return_class = 'mage-return-class-enable';
+        } else {
+            $return_class = 'mage-return-class-disable';
+        }
+
+        // Boarding Points
+        $boarding_points = maybe_unserialize(get_post_meta($post->ID, 'wbtm_bus_bp_stops', true));
+        if ($boarding_points) {
+            $boarding_points = array_column($boarding_points, 'wbtm_bus_bp_stops_name');
+        }
+        // Boarding Points
+        $dropping_points = maybe_unserialize(get_post_meta($post->ID, 'wbtm_bus_next_stops', true));
+        if ($dropping_points) {
+            $dropping_points = array_column($dropping_points, 'wbtm_bus_next_stops_name');
+        }
+        // Routing
+        $get_routes = array(
+            'taxonomy' => 'wbtm_bus_stops',
+            'hide_empty' => false
+        );
+        $routes = get_terms($get_routes);
+        // Prices
+        $prices = maybe_unserialize(get_post_meta($post->ID, 'wbtm_bus_prices', true));
+        $prices_return = maybe_unserialize(get_post_meta($post->ID, 'wbtm_bus_prices_return', true));
+
+
+        $mep_events_extra_prices = get_post_meta($post->ID, 'mep_events_extra_prices', true);
+        wp_nonce_field('mep_events_extra_price_nonce', 'mep_events_extra_price_nonce');
+
+
+        $values = get_post_custom($post->ID);
+        $show_extra_service = array_key_exists('show_extra_service', $values) ? $values['show_extra_service'][0] : '';
+
+
+        require_once WBTM_PLUGIN_DIR . 'admin/template/seat_pricing.php';
+
+
+
+
+
+
+
+
+    }
+
+
+    // Pickup Point
+    public function wbtmPickupPoint()
+    {
+
+        global $wbtmmain, $wbtmcore, $post;
+
+
+        $boarding_points = maybe_unserialize(get_post_meta($post->ID, 'wbtm_bus_bp_stops', true));
+        $bus_stops = get_terms(array(
+            'taxonomy' => 'wbtm_bus_stops',
+            'hide_empty' => false
+        ));
+        $boarding_points_array = array();
+        if ($boarding_points && $bus_stops) {
+            $boarding_points = array_column($boarding_points, 'wbtm_bus_bp_stops_name');
+            foreach ($bus_stops as $s) {
+                foreach ($boarding_points as $item) {
+                    if ($item == $s->name) {
+                        $boarding_points_array[] = $s;
+                    }
+                }
+            }
+        }
+
+        $boarding_points_class = ($boarding_points_array == array())?'ra-display-button':'ra-display-boarding-point';
+
+        // Pickup  point 
+        $bus_pickpoints = get_terms(array(
+            'taxonomy' => 'wbtm_bus_pickpoint',
+            'hide_empty' => false
+        ));
+
+        $pickpoints = '';
+        if ($bus_pickpoints) {
+            foreach ($bus_pickpoints as $points) {
+                $pickpoints .= '<option value="' . $points->name . '">' . str_replace("'", '', $points->name) . '</option>';
+            }
+        }
+
+        require_once WBTM_PLUGIN_DIR . 'admin/template/pickup_point.php';
+
+
+    }
+
+    public function wbtmBusOnDate()
+    {
+        global $post;
+        $values = get_post_custom($post->ID);
+
+        $ondates = get_post_meta($post->ID, 'wbtm_bus_on_dates', true);
+        $wbtm_offday_schedule = maybe_unserialize(get_post_meta($post->ID, 'wbtm_offday_schedule', true));
+        $show_operational_on_day = array_key_exists('show_operational_on_day', $values) ? $values['show_operational_on_day'][0] : '';
+        $show_off_day = array_key_exists('show_off_day', $values) ? $values['show_off_day'][0] : '';
+        $weekly_offday = array_key_exists('weekly_offday', $values) ? maybe_unserialize($values['weekly_offday'][0]) : '';
+        if(!is_array($weekly_offday)){
+            $weekly_offday = array();
+        }
+
+        // Return
+        $ondates_return = get_post_meta($post->ID, 'wbtm_bus_on_dates_return', true);
+        $wbtm_offday_schedule_return = maybe_unserialize(get_post_meta($post->ID, 'wbtm_offday_schedule_return', true));
+
+        $return_show_operational_on_day = array_key_exists('return_show_operational_on_day', $values) ? $values['return_show_operational_on_day'][0] : '';
+        $return_show_off_day = array_key_exists('return_show_off_day', $values) ? $values['return_show_off_day'][0] : '';
+        $weekly_offday_return = array_key_exists('weekly_offday_return', $values) ? maybe_unserialize($values['weekly_offday_return'][0]) : '';
+        if(!is_array($weekly_offday_return)){
+            $weekly_offday_return = array();
+        }
+
+
+
+
+
+        require_once WBTM_PLUGIN_DIR . 'admin/template/bus_onday_offday.php';
+
         ?>
-        <style type="text/css">
-            div#webmenu_msdd {
-                width: 250px !important;
-            }
-
-            .wbtm-lower-bus-seat-maker-wrapper {
-                display: flex;
-                justify-content: space-between;
-                margin-bottom: 22px;
-            }
-
-            #repeatable-fieldset-seat-one,
-            #repeatable-fieldset-seat-one-dd {
-                width: auto;
-                margin: 0 auto;
-            }
-
-            .wbtm-control-part {
-                flex-basis: 25%
-            }
-
-            .wbtm-control-part .wbtm-control-row {
-                display: flex;
-                justify-content: space-between;
-            }
-
-            .wbtm-control-part .wbtm-control-row strong {
-                min-width: 202px;
-                display: inline-block;
-            }
-
-            .create_seat_plan {
-                background-color: #8BC34A !important;
-                border: none;
-                font-size: 16px;
-                padding: 10px;
-                border-radius: 3px;
-                width: 100%;
-                cursor: pointer;
-            }
-
-            .wbtm-preview-part {
-                flex-basis: 75%;
-            }
-
-            .wbtm-seat-title {
-                margin-bottom: 16px;
-                text-align: center;
-            }
-
-            .wbtm-seat-table tbody {
-                background: #FF9800;
-            }
-
-            .add-seat-row-btn {
-                margin: 5px auto;
-                width: 18px;
-                height: 18px;
-                display: inherit;
-                background-color: transparent !important;
-                border-radius: 50%;
-                border: 2px solid #f89803;
-                padding: 6px;
-                cursor: pointer;
-            }
-
-            .add-seat-row-btn i {
-                color: #f89803;
-                font-size: 20px;
-            }
-
-            .wbtm-deck-title {
-                background: #f3f3f3;
-                padding: 5px 5px!important;
-                border-radius: 3px;
-                font-size: 21px!important;
-                text-shadow: -2px 2px 3px #c3c2c3;
-            }
-            table#repeatable-fieldset-seat-one tr td input, table#repeatable-fieldset-seat-one-dd tr td input {
-                width: auto;
-                min-width: 20px;
-                max-width: 60px;
-            }
-        </style>
-        <h2 class="wbtm-deck-title"><?php _e('Seat Plan for Lower Deck', 'bus-ticket-booking-with-seat-reservation') ?></h2>
-        <div class="wbtm-lower-bus-seat-maker-wrapper">
 
 
-            <div class="wbtm-control-part">
-                <h3 class="wbtm-seat-title"><?php _e('Seat Maker', 'bus-ticket-booking-with-seat-reservation') ?></h3>
-                <p class="wbtm-control-row">
-                    <strong><?php _e('Driver Seat Position', 'bus-ticket-booking-with-seat-reservation'); ?>:</strong>
-                    <span>
-                        <?php
-                        if (array_key_exists('driver_seat_position', $values)) {
-                            $position = $values['driver_seat_position'][0];
-                        } else {
-                            $position = 'left';
-                        }
-                        $wbtmmain->wbtm_get_driver_position($position);
-                        ?>
-                    </span>
-                </p>
-                <p class="wbtm-control-row">
-                    <strong><?php _e('Total Seat Columns', 'bus-ticket-booking-with-seat-reservation'); ?>:</strong>
-                    <input type="number" value='<?php if (array_key_exists('wbtm_seat_cols', $values)) {
-                        echo $values['wbtm_seat_cols'][0];
-                    } ?>' name="seat_col" id='seat_col' style="width: 70px;" pattern="[1-9]*"
-                           inputmode="numeric" min="0" max="">
-                </p>
-                <p class="wbtm-control-row">
-                    <strong><?php _e('Total Seat Rows', 'bus-ticket-booking-with-seat-reservation'); ?>:</strong>
-                    <input type="number" value='<?php if (array_key_exists('wbtm_seat_rows', $values)) {
-                        echo $values['wbtm_seat_rows'][0];
-                    } ?>' name="seat_rows" id='seat_rows' style="width: 70px;" pattern="[1-9]*"
-                           inputmode="numeric" min="0" max="">
-                </p>
-                <p class="wbtm-control-row">
-                    <button id="create_seat_plan" class="create_seat_plan"><span
-                                class="dashicons dashicons-plus"></span><?php _e('Create Seat Plan', 'bus-ticket-booking-with-seat-reservation'); ?>
-                    </button>
-                </p>
-            </div>
-
-
-            <div class="wbtm-preview-part">
-                <h3 class="wbtm-seat-title"><?php _e('Seat Preview', 'bus-ticket-booking-with-seat-reservation') ?></h3>
-                <div id="seat_result" style="flex-basis: 100%;">
-                    <?php
-                    if (array_key_exists('wbtm_bus_seats_info', $values)) {
-                        $old = $values['wbtm_bus_seats_info'][0];
-                        $seatrows = $values['wbtm_seat_rows'][0];
-                        $seatcols = $values['wbtm_seat_cols'][0];
-                        $seats = unserialize($old);
-                        ?>
-                        <script type="text/javascript">
-                            jQuery(document).ready(function ($) {
-                                $('#add-seat-row').on('click', function () {
-                                    var row = $('.empty-row-seat.screen-reader-text').clone(true);
-                                    row.removeClass('empty-row-seat screen-reader-text');
-                                    row.insertBefore('#repeatable-fieldset-seat-one tbody>tr:last');
-                                    var qtt = parseInt($('#seat_rows').val(), 10);
-                                    $('#seat_rows').val(qtt + 1);
-                                    return false;
-                                });
-                                $('.remove-seat-row').on('click', function () {
-                                    $(this).parents('tr').remove();
-                                    var qtt = parseInt($('#seat_rows').val(), 10);
-                                    $('#seat_rows').val(qtt - 1);
-                                    return false;
-                                });
-                            });
-                        </script>
-
-                        <table class="wbtm-seat-table" id="repeatable-fieldset-seat-one">
-                            <tbody>
-                            <?php
-
-                            foreach ($seats as $_seats) {
-                                ?>
-                                <tr>
-                                    <?php
-                                    for ($x = 1; $x <= $seatcols; $x++) {
-                                        $text_field_name = "seat" . $x;
-                                        $seat_type_name = "seat_types" . $x;
-                                        ?>
-                                        <td align="center">
-                                            <input type="text" value="<?php echo $_seats[$text_field_name]; ?>"
-                                                   name="<?php echo $text_field_name; ?>[]" class="text">
-                                            <?php wbtm_get_seat_type_list($seat_type_name, $post->ID); ?>
-
-                                        </td>
-                                        <?php
-                                    }
-                                    ?>
-                                    <td align="center"><a class="button remove-seat-row" href="#"><?php _e('Remove', 'bus-ticket-booking-with-seat-reservation'); ?>
-                                        </a>
-                                        <input type="hidden" name="bus_seat_panels[]">
-                                    </td>
-                                </tr>
-                            <?php } ?>
-                            <!-- empty hidden one for jQuery -->
-                            <tr class="empty-row-seat screen-reader-text">
-                                <?php
-                                for ($row = 1; $row <= $seatcols; $row++) {
-                                    $seat_type_name = "seat_types" . $row;
-                                    ?>
-                                    <td align="center">
-                                        <input type="text" value="" name="seat<?php echo $row; ?>[]" class="text">
-                                        <?php wbtm_get_seat_type_list($seat_type_name); ?>
-                                    </td>
-                                <?php } ?>
-                                <td align="center"><a class="button remove-seat-row" href="#"><?php _e('Remove', 'bus-ticket-booking-with-seat-reservation'); ?>
-                                    </a><input type="hidden" name="bus_seat_panels[]"></td>
-                            </tr>
-                            </tbody>
-                        </table>
-
-                        <div id="add-seat-row" class="add-seat-row-btn">
-                            <i class="fas fa-plus"></i>
-                        </div>
-
-                    <?php } ?>
-
-                </div>
-            </div>
-        </div>
-
-        <script type="text/javascript">
-            jQuery(document).ready(function ($) {
-
-                jQuery("#create_seat_plan").click(function (e) {
-                    e.preventDefault();
-                    seat_col = jQuery("#seat_col").val().trim();
-                    seat_row = jQuery("#seat_rows").val().trim();
-                    jQuery.ajax({
-                        type: 'POST',
-                        // url:wbtm_ajax.wbtm_ajaxurl,
-                        url: wbtm_ajaxurl,
-                        data: {"action": "wbtm_seat_plan", "seat_col": seat_col, "seat_row": seat_row},
-                        beforeSend: function () {
-                            jQuery('#seat_result').html('<span class=search-text style="display:block;background:#ddd:color:#000:font-weight:bold;text-align:center">Creating Seat Plan...</span>');
-                        },
-                        success: function (data) {
-                            jQuery('#seat_result').html(data);
-                        }
-                    });
-                    return false;
-                });
-
-            });
-        </script>
-
-
-        <!-- Double Decker Seat Plan Here -->
-
-        <h2 class="wbtm-deck-title"><?php _e('Seat Plan For Upper Deck', 'bus-ticket-booking-with-seat-reservation') ?></h2>
-        <div class="wbtm-lower-bus-seat-maker-wrapper">
-            <div class="wbtm-control-part">
-                <h3 class="wbtm-seat-title"><?php _e('Seat Maker', 'bus-ticket-booking-with-seat-reservation') ?></h3>
-                <p class="wbtm-control-row">
-                    <strong><?php _e('Total Seat Columns', 'bus-ticket-booking-with-seat-reservation'); ?>:</strong>
-                    <input type="number" value='<?php if (array_key_exists('wbtm_seat_cols_dd', $values)) {
-                        echo $values['wbtm_seat_cols_dd'][0];
-                    } ?>' name="seat_col_dd" id='seat_col_dd' style="width: 70px;" pattern="[1-9]*"
-                           inputmode="numeric" min="0" max="">
-                </p>
-                <p class="wbtm-control-row">
-                    <strong><?php _e('Total Seat Rows', 'bus-ticket-booking-with-seat-reservation'); ?>:</strong>
-                    <input type="number" value='<?php if (array_key_exists('wbtm_seat_rows_dd', $values)) {
-                        echo $values['wbtm_seat_rows_dd'][0];
-                    } ?>' name="seat_rows_dd" id='seat_rows_dd' style="width: 70px;" pattern="[1-9]*"
-                           inputmode="numeric" min="0" max="">
-                </p>
-                <p class="wbtm-control-row" style="position: relative">
-                    <strong><?php _e('Price Increase', 'bus-ticket-booking-with-seat-reservation'); ?>:</strong>
-                    <input type="number" value='<?php if (array_key_exists('wbtm_seat_dd_price_parcent', $values)) {
-                        echo $values['wbtm_seat_dd_price_parcent'][0];
-                    } ?>' name="wbtm_seat_dd_price_parcent" id='wbtm_seat_dd_price_parcent' style="width: 70px;"
-                           pattern="[1-9]*" inputmode="numeric" min="0" max=""><span
-                            style="position: absolute;right: 4px;top: 5px;color: #555;">%</span>
-                </p>
-                <p class="wbtm-control-row">
-                    <button id="create_seat_plan_dd" class="create_seat_plan"><span
-                                class="dashicons dashicons-plus"></span><?php _e('Create Seat Plan', 'bus-ticket-booking-with-seat-reservation'); ?>
-                    </button>
-                </p>
-            </div>
-
-            <div class="wbtm-preview-part">
-                <h3 class="wbtm-seat-title"><?php _e('Seat Preview', 'bus-ticket-booking-with-seat-reservation') ?></h3>
-                <div id="seat_result_dd">
-                    <?php
-                    if (array_key_exists('wbtm_bus_seats_info_dd', $values)) {
-                        $old = $values['wbtm_bus_seats_info_dd'][0];
-                        $seatrows = $values['wbtm_seat_rows_dd'][0];
-                        $seatcols = $values['wbtm_seat_cols_dd'][0];
-                        $seats = unserialize($old);
-                        ?>
-                        <script type="text/javascript">
-                            jQuery(document).ready(function ($) {
-                                $('#add-seat-row-dd').on('click', function () {
-                                    var row = $('.empty-row-seat-dd.screen-reader-text').clone(true);
-                                    row.removeClass('empty-row-seat-dd screen-reader-text');
-                                    row.insertBefore('#repeatable-fieldset-seat-one-dd tbody>tr:last');
-                                    var qtt = parseInt($('#seat_rows_dd').val(), 10);
-                                    $('#seat_rows_dd').val(qtt + 1);
-                                    return false;
-                                });
-                                $('.remove-seat-row-dd').on('click', function () {
-                                    $(this).parents('tr').remove();
-                                    var qtt = parseInt($('#seat_rows_dd').val(), 10);
-                                    $('#seat_rows_dd').val(qtt - 1);
-                                    return false;
-                                });
-                            });
-                        </script>
-                        <table class="wbtm-seat-table" id="repeatable-fieldset-seat-one-dd" width="100%">
-                            <tbody>
-                            <?php
-                            if (is_array($seats) && sizeof($seats) > 0) {
-                                foreach ($seats as $_seats) {
-                                    ?>
-                                    <tr>
-                                        <?php
-                                        for ($x = 1; $x <= $seatcols; $x++) {
-                                            $text_field_name = "dd_seat" . $x;
-                                            ?>
-                                            <td align="center"><input type="text"
-                                                                      value="<?php echo $_seats[$text_field_name]; ?>"
-                                                                      name="<?php echo $text_field_name; ?>[]"
-                                                                      class="text">
-                                            </td>
-                                            <?php
-                                        }
-                                        ?>
-                                        <td align="center"><a class="button remove-seat-row-dd"
-                                                              href="#"><?php _e('Remove', 'bus-ticket-booking-with-seat-reservation'); ?></a>
-                                            <input type="hidden" name="bus_seat_panels_dd[]">
-                                        </td>
-                                    </tr>
-                                <?php }
-                            } ?>
-                            <!-- empty hidden one for jQuery -->
-                            <tr class="empty-row-seat-dd screen-reader-text">
-                                <?php
-                                for ($row = 1; $row <= $seatcols; $row++) {
-                                    ?>
-                                    <td align="center"><input type="text" value="" name="seat<?php echo $row; ?>[]"
-                                                              class="text"></td>
-                                <?php } ?>
-                                <td align="center"><a class="button remove-seat-row-dd"
-                                                      href="#"><?php _e('Remove', 'bus-ticket-booking-with-seat-reservation'); ?></a><input
-                                            type="hidden" name="bus_seat_panels_dd[]"></td>
-                            </tr>
-                            </tbody>
-                        </table>
-                        <p>
-                        <div id="add-seat-row-dd" class="add-seat-row-btn"><i
-                                    class="fas fa-plus"></i>
-                        </div></p>
-                    <?php } ?>
-                </div>
-            </div>
-
-
-            <script type="text/javascript">
-                jQuery("#create_seat_plan_dd").click(function (e) {
-                    e.preventDefault();
-                    // alert('Yes');
-                    seat_col = jQuery("#seat_col_dd").val().trim();
-                    seat_row = jQuery("#seat_rows_dd").val().trim();
-                    jQuery.ajax({
-                        type: 'POST',
-                        // url:wbtm_ajax.wbtm_ajaxurl,
-                        url: wbtm_ajaxurl,
-                        data: {"action": "wbtm_seat_plan_dd", "seat_col": seat_col, "seat_row": seat_row},
-                        beforeSend: function () {
-                            jQuery('#seat_result_dd').html('<span class=search-text style="display:block;background:#ddd:color:#000:font-weight:bold;text-align:center">Creating Seat Plan...</span>');
-                        },
-                        success: function (data) {
-                            jQuery('#seat_result_dd').html(data);
-                        }
-                    });
-                    return false;
-                });
-            </script>
-
-        </div>
-        <!-- double decker end -->
         <?php
     }
 
 
+
+
+
     function wbtm_bus_seat_panels_meta_save($post_id)
     {
+
         global $post, $wbtmmain;
         if ($post) {
             $pid = $post->ID;
@@ -415,452 +461,568 @@ class WBTMMetaBox
                 return;
             }
 
+            // echo '<pre>'; print_r($_POST); die;
 
-            $seat_col = strip_tags($_POST['seat_col']);
-            $seat_row = strip_tags($_POST['seat_rows']);
-            $old = get_post_meta($post_id, 'wbtm_bus_seats_info', true);
-            $new = array();
-            $bus_seat_panels = $_POST['bus_seat_panels'];
-            $count = count($bus_seat_panels) - 2;
-            for ($r = 0; $r <= $count; $r++) {
-                for ($x = 1; $x <= $seat_col; $x++) {
-                    $text_field_name = "seat" . $x;
-                    $seat_type_name = "seat_types" . $x;
-                    $new[$r][$text_field_name] = stripslashes(strip_tags($_POST[$text_field_name][$r]));
-                    //$new[$r][$seat_type_name] = implode(',',$_POST[$seat_type_name][$r] );
+
+            // Seat Type Conf
+            $wbtm_seat_type_conf = $_POST['wbtm_seat_type_conf'];
+            $wbtm_bus_no = $_POST['wbtm_bus_no'];
+            $wbtm_total_seat = $_POST['wbtm_total_seat'];
+            $as_driver = isset($_POST['as_driver']) ? $_POST['as_driver'] : null;
+            $wbtm_general_same_bus_return = isset($_POST['wbtm_general_same_bus_return']) ? $_POST['wbtm_general_same_bus_return'] : 'no';
+            $show_dropping_time = isset($_POST['show_dropping_time']) ? $_POST['show_dropping_time'] : 'yes';
+            $show_boarding_time = isset($_POST['show_boarding_time']) ? $_POST['show_boarding_time'] : 'yes';
+            $show_upper_desk = isset($_POST['show_upper_desk']) ? $_POST['show_upper_desk'] : 'no';
+
+
+
+            $show_pickup_point = isset($_POST['show_pickup_point']) ? $_POST['show_pickup_point'] : 'no';
+            $show_extra_service = isset($_POST['show_extra_service']) ? $_POST['show_extra_service'] : 'no';
+            $zero_price_allow = isset($_POST['zero_price_allow']) ? $_POST['zero_price_allow'] : 'no';
+
+
+            // Routing
+            $bus_boarding_points = array();
+            $bus_dropping_points = array();
+            $boarding_points = $_POST['wbtm_bus_bp_stops_name'];
+            $boarding_time = isset($_POST['wbtm_bus_bp_start_time']) ? $_POST['wbtm_bus_bp_start_time'] : '';
+            $dropping_points = $_POST['wbtm_bus_next_stops_name'];
+            $dropping_time = isset($_POST['wbtm_bus_next_end_time']) ? $_POST['wbtm_bus_next_end_time'] : '';
+
+            if (!empty($boarding_points)) {
+                $i = 0;
+                foreach ($boarding_points as $point) {
+                    if ($point != '') {
+                        $bus_boarding_points[$i]['wbtm_bus_bp_stops_name'] = $point;
+                        $bus_boarding_points[$i]['wbtm_bus_bp_start_time'] = $boarding_time[$i];
+                        if (isset($_POST['wbtm_bus_bp_start_disable'])) {
+                            $bus_boarding_points[$i]['wbtm_bus_bp_start_disable'] = array_key_exists($point, $_POST['wbtm_bus_bp_start_disable']) ? 'yes' : 'no';
+                        }
+                    }
+                    $i++;
                 }
             }
 
-            $bus_start_time = $wbtmmain->get_bus_start_time($post_id);
-            update_post_meta($post_id, 'wbtm_bus_start_time', $bus_start_time);
 
-            if (!empty($new) && $new != $old)
-                update_post_meta($post_id, 'wbtm_bus_seats_info', $new);
-            elseif (empty($new) && $old)
-                delete_post_meta($post_id, 'wbtm_bus_seats_info', $old);
-
-// maybe_unserialize()
-
-// Save Double Deacker Seat Data
-
-            $seat_col_dd = strip_tags($_POST['seat_col_dd']);
-            $seat_row_dd = strip_tags($_POST['seat_rows_dd']);
-            $wbtm_seat_dd_price_parcent = strip_tags($_POST['wbtm_seat_dd_price_parcent']);
-            $old = get_post_meta($post_id, 'wbtm_bus_seats_info_dd', true);
-            $new = array();
-            $bus_seat_panels_dd = $_POST['bus_seat_panels_dd'] ? $_POST['bus_seat_panels_dd'] : array();
-            $count = count($bus_seat_panels_dd) - 2;
-            for ($r = 0; $r <= $count; $r++) {
-                for ($x = 1; $x <= $seat_col_dd; $x++) {
-                    $text_field_name = "dd_seat" . $x;
-                    $new[$r][$text_field_name] = stripslashes(strip_tags($_POST[$text_field_name][$r]));
+            if (!empty($dropping_points)) {
+                $i = 0;
+                foreach ($dropping_points as $point) {
+                    if ($point != '') {
+                        $bus_dropping_points[$i]['wbtm_bus_next_stops_name'] = $point;
+                        $bus_dropping_points[$i]['wbtm_bus_next_end_time'] = $dropping_time[$i];
+                    }
+                    $i++;
                 }
             }
-            if (!empty($new) && $new != $old)
-                update_post_meta($post_id, 'wbtm_bus_seats_info_dd', $new);
-            elseif (empty($new) && $old)
-                delete_post_meta($post_id, 'wbtm_bus_seats_info_dd', $old);
+            update_post_meta($pid, 'wbtm_bus_bp_stops', $bus_boarding_points);
+            update_post_meta($pid, 'wbtm_bus_next_stops', $bus_dropping_points);
+            update_post_meta($pid, 'wbtm_route_summary', maybe_serialize($_POST['wbtm_route_summary']));
+            if(isset($_POST['return_wbtm_route_summary'])) {
+                update_post_meta($pid, 'return_wbtm_route_summary', maybe_serialize($_POST['return_wbtm_route_summary']));
+            }
+            // Routing END
 
-            update_post_meta($pid, 'wbtm_seat_cols_dd', $seat_col_dd);
-            update_post_meta($pid, 'wbtm_seat_rows_dd', $seat_row_dd);
-            update_post_meta($pid, 'wbtm_seat_dd_price_parcent', $wbtm_seat_dd_price_parcent);
+            // Return Routing
+            $bus_boarding_points_return = array();
+            $bus_dropping_points_return = array();
+            $boarding_points_return = isset($_POST['wbtm_bus_bp_stops_name_return']) ? $_POST['wbtm_bus_bp_stops_name_return'] : '';
+            $boarding_time_return = isset($_POST['wbtm_bus_bp_start_time_return']) ? $_POST['wbtm_bus_bp_start_time_return'] : '';
+            $dropping_points_return = isset($_POST['wbtm_bus_next_stops_name_return']) ? $_POST['wbtm_bus_next_stops_name_return'] : '';
+            $dropping_time_return = isset($_POST['wbtm_bus_next_end_time_return']) ? $_POST['wbtm_bus_next_end_time_return'] : '';
 
 
-            $update_seat_col = update_post_meta($pid, 'wbtm_seat_cols', $seat_col);
+
+
+            if (!empty($boarding_points_return)) {
+                $i = 0;
+                foreach ($boarding_points_return as $point) {
+                    if ($point != '') {
+                        $bus_boarding_points_return[$i]['wbtm_bus_bp_stops_name'] = $point;
+                        $bus_boarding_points_return[$i]['wbtm_bus_bp_start_time'] = $boarding_time_return[$i];
+
+                        if (isset($_POST['wbtm_bus_bp_start_disable'])) {
+                            $bus_boarding_points_return[$i]['wbtm_bus_bp_start_disable'] = array_key_exists($point, $_POST['wbtm_bus_bp_start_disable']) ? 'yes' : 'no';
+                        }
+                    }
+                    $i++;
+                }
+            }
+
+            if (!empty($dropping_points_return)) {
+                $i = 0;
+                foreach ($dropping_points_return as $point) {
+                    if ($point != '') {
+                        $bus_dropping_points_return[$i]['wbtm_bus_next_stops_name'] = $point;
+                        $bus_dropping_points_return[$i]['wbtm_bus_next_end_time'] = $dropping_time_return[$i];
+                    }
+                    $i++;
+                }
+            }
+            // Return Routing END
+
+
+            // Seat Prices
+            $seat_prices = array();
+            $boarding_points = $_POST['wbtm_bus_bp_price_stop'];
+            $dropping_points = $_POST['wbtm_bus_dp_price_stop'];
+            $adult_prices = $_POST['wbtm_bus_price'];
+            $adult_prices_return = $_POST['wbtm_bus_price_return'];
+            $child_prices = $_POST['wbtm_bus_child_price'];
+            $child_prices_return = $_POST['wbtm_bus_child_price_return'];
+            $infant_prices = $_POST['wbtm_bus_infant_price'];
+            $infant_prices_return = $_POST['wbtm_bus_infant_price_return'];
+
+            if (!empty($boarding_points)) {
+                $i = 0;
+                foreach ($boarding_points as $point) {
+                    if ($point && $dropping_points[$i] && $adult_prices[$i] !== '') {
+
+                        if ($zero_price_allow === 'no' && !$adult_prices[$i]) {
+                            continue;
+                        }
+
+                        $seat_prices[$i]['wbtm_bus_bp_price_stop'] = $point;
+                        $seat_prices[$i]['wbtm_bus_dp_price_stop'] = $dropping_points[$i];
+                        $seat_prices[$i]['wbtm_bus_price'] = $adult_prices[$i];
+                        $seat_prices[$i]['wbtm_bus_price_return'] = $adult_prices_return[$i];
+                        $seat_prices[$i]['wbtm_bus_child_price'] = $child_prices[$i];
+                        $seat_prices[$i]['wbtm_bus_child_price_return'] = $child_prices_return[$i];
+                        $seat_prices[$i]['wbtm_bus_infant_price'] = $infant_prices[$i];
+                        $seat_prices[$i]['wbtm_bus_infant_price_return'] = $infant_prices_return[$i];
+                    }
+
+                    $i++;
+                }
+            }
+
+            // Return Route Price
+            $seat_prices_return = array();
+            $boarding_points_return = isset($_POST['wbtm_bus_bp_price_stop_return']) ? $_POST['wbtm_bus_bp_price_stop_return'] : '';
+            $dropping_points_return = isset($_POST['wbtm_bus_dp_price_stop_return']) ? $_POST['wbtm_bus_dp_price_stop_return'] : '';
+            $adult_prices_return = isset($_POST['wbtm_bus_price_r']) ? $_POST['wbtm_bus_price_r'] : '';
+            $adult_prices_return_discount = isset($_POST['wbtm_bus_price_return_discount']) ? $_POST['wbtm_bus_price_return_discount'] : '';
+            $child_prices_return = isset($_POST['wbtm_bus_child_price_r']) ? $_POST['wbtm_bus_child_price_r'] : '';
+            $child_prices_return_discount = isset($_POST['wbtm_bus_child_price_return_discount']) ? $_POST['wbtm_bus_child_price_return_discount'] : '';
+            $infant_prices_return = isset($_POST['wbtm_bus_infant_price_r']) ? $_POST['wbtm_bus_infant_price_r'] : '';
+            $infant_prices_return_discount = isset($_POST['wbtm_bus_infant_price_return_discount']) ? $_POST['wbtm_bus_infant_price_return_discount'] : '';
+
+            if (!empty($boarding_points_return)) {
+                $i = 0;
+                foreach ($boarding_points_return as $point) {
+                    if ($point && $dropping_points_return[$i] && $adult_prices_return[$i] !== '') {
+
+                        if ($zero_price_allow === 'no' && !$adult_prices_return[$i]) {
+                            continue;
+                        }
+
+                        $seat_prices_return[$i]['wbtm_bus_bp_price_stop'] = $point;
+                        $seat_prices_return[$i]['wbtm_bus_dp_price_stop'] = $dropping_points_return[$i];
+                        $seat_prices_return[$i]['wbtm_bus_price'] = $adult_prices_return[$i];
+                        $seat_prices_return[$i]['wbtm_bus_price_return'] = $adult_prices_return_discount[$i];
+                        $seat_prices_return[$i]['wbtm_bus_child_price'] = $child_prices_return[$i];
+                        $seat_prices_return[$i]['wbtm_bus_child_price_return'] = $child_prices_return_discount[$i];
+                        $seat_prices_return[$i]['wbtm_bus_infant_price'] = $infant_prices_return[$i];
+                        $seat_prices_return[$i]['wbtm_bus_infant_price_return'] = $infant_prices_return_discount[$i];
+                    }
+
+                    $i++;
+                }
+            }
+            // Return Route Price
+
+            // Subscription Price
+            $subscription_route_type = isset($_POST['wbtm_subcsription_route_type']) ? $_POST['wbtm_subcsription_route_type'] : '';
+            if (isset($_POST['mtsa_billing_price_adult'])) {
+                $mtsa_bus_subs_prices = array();
+                $mtsa_bus_zone = $_POST['mtsa_bus_zone'];
+                $mtsa_boarding_point = $_POST['mtsa_boarding_point'];
+                $mtsa_dropping_point = $_POST['mtsa_dropping_point'];
+                $mtsa_billing_type = $_POST['mtsa_billing_type'];
+                $mtsa_checking_limit = $_POST['mtsa_checking_limit'];
+
+                $mtsa_billing_price_adult = $_POST['mtsa_billing_price_adult'];
+                $mtsa_billing_price_child = $_POST['mtsa_billing_price_child'];
+                $mtsa_billing_price_infant = $_POST['mtsa_billing_price_infant'];
+
+
+                $count = count($mtsa_billing_price_adult);
+                for ($r = 0; $r < $count; $r++) {
+                    if ($mtsa_billing_price_adult[$r] != '') {
+                        $mtsa_bus_subs_prices[$r]['mtsa_bus_zone'] = $mtsa_bus_zone[$r];
+                        $mtsa_bus_subs_prices[$r]['mtsa_boarding_point'] = $mtsa_boarding_point[$r];
+                        $mtsa_bus_subs_prices[$r]['mtsa_dropping_point'] = $mtsa_dropping_point[$r];
+                        $mtsa_bus_subs_prices[$r]['mtsa_billing_type'] = $mtsa_billing_type[$r];
+                        $mtsa_bus_subs_prices[$r]['mtsa_checking_limit'] = $mtsa_checking_limit[$r];
+
+                        $mtsa_bus_subs_prices[$r]['mtsa_billing_price_adult'] = $mtsa_billing_price_adult[$r];
+                        $mtsa_bus_subs_prices[$r]['mtsa_billing_price_child'] = $mtsa_billing_price_child[$r];
+                        $mtsa_bus_subs_prices[$r]['mtsa_billing_price_infant'] = $mtsa_billing_price_infant[$r];
+                    }
+                }
+
+
+                update_post_meta($pid, 'mtsa_bus_subs_prices', $mtsa_bus_subs_prices);
+            }
+            update_post_meta($pid, 'mtsa_subscription_route_type', $subscription_route_type);
+
+            // Tax
+            $_tax_status = isset($_POST['_tax_status']) ? strip_tags($_POST['_tax_status']) : 'none';
+            $_tax_class = isset($_POST['_tax_class']) ? strip_tags($_POST['_tax_class']) : '';
+
+            update_post_meta($pid, '_tax_status', $_tax_status);
+            update_post_meta($pid, '_tax_class', $_tax_class);
+
+            // Private Pricing
+            if (isset($_POST['mtpa_private_boarding_point'])) {
+                $mtsa_private_price_array = array();
+                $p_boarding = $_POST['mtpa_private_boarding_point'];
+                $p_dropping = $_POST['mtpa_private_dropping_point'];
+                $p_price = $_POST['mtpa_private_price_adult'];
+                $count = count($p_boarding);
+                for ($r = 0; $r < $count; $r++) {
+                    if ($p_boarding[$r] != '') {
+                        $mtsa_private_price_array[$r]['mtpa_private_boarding_point'] = $p_boarding[$r];
+                        $mtsa_private_price_array[$r]['mtpa_private_dropping_point'] = $p_dropping[$r];
+                        $mtsa_private_price_array[$r]['mtpa_private_price_adult'] = $p_price[$r];
+                    }
+                }
+                update_post_meta($pid, 'mtsa_bus_private_prices', $mtsa_private_price_array);
+            }
+
+            // echo '<pre>'; print_r($mtsa_bus_subs_prices); die;
+            // Subscription Price END
+            // Seat Prices END
+
+            // Extra services
+            $extra_service_old = get_post_meta($post_id, 'mep_events_extra_prices', true);
+            $extra_service_new = array();
+            $names = isset($_POST['option_name']) ? $_POST['option_name'] : array();
+            $urls = $_POST['option_price'];
+            $qty = $_POST['option_qty'];
+            $qty_type = $_POST['option_qty_type'];
+            $order_id = 0;
+            $count = count($names);
+
+            for ($i = 0; $i < $count; $i++) {
+                if ($names[$i] != '') :
+                    $extra_service_new[$i]['option_name'] = stripslashes(strip_tags($names[$i]));
+                else :
+                    continue;
+                endif;
+
+                if ($urls[$i] != '') :
+                    $extra_service_new[$i]['option_price'] = stripslashes(strip_tags($urls[$i]));
+                else :
+                    $extra_service_new[$i]['option_price'] = 0;
+                endif;
+
+                if ($qty[$i] != '') :
+                    $extra_service_new[$i]['option_qty'] = stripslashes(strip_tags($qty[$i]));
+                else :
+                    $extra_service_new[$i]['option_qty'] = 0;
+                endif;
+
+                if ($qty_type[$i] != '') :
+                    $extra_service_new[$i]['option_qty_type'] = stripslashes(strip_tags($qty_type[$i]));
+                else :
+                    $extra_service_new[$i]['option_qty_type'] = 'inputbox';
+                endif;
+            }
+
+            update_post_meta($post_id, 'mep_events_extra_prices', $extra_service_new ? $extra_service_new : null);
+            // Extra services END
+
+            // ******Pickup Point******
+            $selected_city_key = 'wbtm_pickpoint_selected_city';
+            $selected_pickpoint_name = 'wbtm_selected_pickpoint_name_';
+            $selected_pickpoint_time = 'wbtm_selected_pickpoint_time_';
+
+
+            if (isset($_POST['wbtm_pickpoint_selected_city'])) {
+                $selected_city = $_POST['wbtm_pickpoint_selected_city'];
+
+
+                if (!empty($selected_city)) {
+
+                    $selected_city_str = implode(',', $selected_city);
+
+                    // If need delete
+                    $prev_selected_city = get_post_meta($pid, $selected_city_key, true);
+                    if ($prev_selected_city) {
+                        $prev_selected_city = explode(',', $prev_selected_city);
+
+                        $diff = array_diff($prev_selected_city, $selected_city);
+                        if (!empty($diff)) {
+
+                            $diff = array_values($diff);
+                            foreach ($diff as $s) {
+                                delete_post_meta($pid, 'wbtm_selected_pickpoint_name_' . $s);
+                            }
+                        }
+                    }
+                    // If need delete END
+
+                    update_post_meta($pid, $selected_city_key, $selected_city_str);
+
+                    foreach ($selected_city as $city) {
+                        $m_array = array();
+                        $i = 0;
+                        foreach ($_POST[$selected_pickpoint_name . $city] as $pickpoint) {
+
+                            $m_array[$i] = array(
+                                'pickpoint' => $_POST[$selected_pickpoint_name . $city][$i],
+                                'time' => $_POST[$selected_pickpoint_time . $city][$i],
+                            );
+
+                            $i++;
+                        }
+
+                        update_post_meta($pid, $selected_pickpoint_name . $city, serialize($m_array));
+                    }
+                }
+            } else {
+                // If need delete
+                $prev_selected_city = get_post_meta($pid, $selected_city_key, true);
+                if ($prev_selected_city) {
+                    $prev_selected_city = explode(',', $prev_selected_city);
+
+                    delete_post_meta($pid, $selected_city_key);
+
+                    foreach ($prev_selected_city as $s) {
+                        delete_post_meta($pid, 'wbtm_selected_pickpoint_name_' . $s);
+                    }
+                }
+                // If need delete END
+            }
+            // Pickup Point END
+
+            // ******Pickup Point Return******
+            $selected_city_key = 'wbtm_pickpoint_selected_city_return';
+            $selected_pickpoint_name = 'wbtm_selected_pickpoint_return_name_';
+            $selected_pickpoint_time = 'wbtm_selected_pickpoint_return_time_';
+            // echo '<pre>'; print_r($_POST); die;
+            if (isset($_POST['wbtm_pickpoint_selected_city_return'])) {
+                $selected_city = $_POST['wbtm_pickpoint_selected_city_return'];
+
+
+                if (!empty($selected_city)) {
+
+                    $selected_city_str = implode(',', $selected_city);
+
+                    // If need delete
+                    $prev_selected_city = get_post_meta($pid, $selected_city_key, true);
+                    if ($prev_selected_city) {
+                        $prev_selected_city = explode(',', $prev_selected_city);
+
+                        $diff = array_diff($prev_selected_city, $selected_city);
+                        if (!empty($diff)) {
+
+                            $diff = array_values($diff);
+                            foreach ($diff as $s) {
+                                delete_post_meta($pid, 'wbtm_selected_pickpoint_return_name_' . $s);
+                            }
+                        }
+                    }
+                    // If need delete END
+
+                    update_post_meta($pid, $selected_city_key, $selected_city_str);
+
+                    foreach ($selected_city as $city) {
+                        $m_array = array();
+                        $i = 0;
+                        foreach ($_POST[$selected_pickpoint_name . $city] as $pickpoint) {
+
+                            $m_array[$i] = array(
+                                'pickpoint' => $_POST[$selected_pickpoint_name . $city][$i],
+                                'time' => $_POST[$selected_pickpoint_time . $city][$i],
+                            );
+
+                            $i++;
+                        }
+
+                        update_post_meta($pid, $selected_pickpoint_name . $city, serialize($m_array));
+                    }
+                }
+            } else {
+                // If need delete
+                $prev_selected_city = get_post_meta($pid, $selected_city_key, true);
+                if ($prev_selected_city) {
+                    $prev_selected_city = explode(',', $prev_selected_city);
+
+                    delete_post_meta($pid, $selected_city_key);
+
+                    foreach ($prev_selected_city as $s) {
+                        delete_post_meta($pid, 'wbtm_selected_pickpoint_return_name_' . $s);
+                    }
+                }
+                // If need delete END
+            }
+            // Pickup Point Return END
+
+            $wbtm_car_type = isset($_POST['mtpa_car_type']) ? $_POST['mtpa_car_type'] : null;
+            update_post_meta($pid, 'mtpa_car_type', $wbtm_car_type);
+
+
+            if ($wbtm_general_same_bus_return === 'yes') { // All return data
+                // Route
+                update_post_meta($pid, 'wbtm_bus_bp_stops_return', $bus_boarding_points_return);
+                update_post_meta($pid, 'wbtm_bus_next_stops_return', $bus_dropping_points_return);
+                // Seat Price
+                update_post_meta($pid, 'wbtm_bus_prices_return', $seat_prices_return);
+
+            }
+
+
+
+            if (isset($_POST['seat_col']) && isset($_POST['seat_rows']) && isset($_POST['bus_seat_panels'])) {
+                $seat_col = strip_tags($_POST['seat_col']);
+                $seat_row = strip_tags($_POST['seat_rows']);
+                $old = get_post_meta($post_id, 'wbtm_bus_seats_info', true);
+                $new = array();
+                $bus_seat_panels = $_POST['bus_seat_panels'];
+                $count = count($bus_seat_panels) - 2;
+                for ($r = 0; $r <= $count; $r++) {
+                    for ($x = 1; $x <= $seat_col; $x++) {
+                        $text_field_name = "seat" . $x;
+                        $seat_type_name = "seat_types" . $x;
+                        $new[$r][$text_field_name] = stripslashes(strip_tags($_POST[$text_field_name][$r]));
+                        //$new[$r][$seat_type_name] = implode(',',$_POST[$seat_type_name][$r] );
+                    }
+                }
+
+                $bus_start_time = $wbtmmain->get_bus_start_time($post_id);
+                update_post_meta($post_id, 'wbtm_bus_start_time', $bus_start_time);
+
+                if (!empty($new) && $new != $old)
+                    update_post_meta($post_id, 'wbtm_bus_seats_info', $new);
+                elseif (empty($new) && $old)
+                    delete_post_meta($post_id, 'wbtm_bus_seats_info', $old);
+
+                $update_seat_col = update_post_meta($pid, 'wbtm_seat_cols', $seat_col);
+                $update_seat_row = update_post_meta($pid, 'wbtm_seat_rows', $seat_row);
+            }
+
+            // Partial Payment
+            do_action('wcpp_partial_settings_saved', $pid);
+            // Partial Payment END
+
+            // maybe_unserialize()
+
+            // Save Double Deacker Seat Data
+
+            if (isset($_POST['seat_col_dd']) && isset($_POST['seat_rows_dd']) && isset($_POST['bus_seat_panels_dd'])) {
+                // echo '<pre>'; print_r($_POST); die;
+                $seat_col_dd = strip_tags($_POST['seat_col_dd']);
+                $seat_row_dd = strip_tags($_POST['seat_rows_dd']);
+                $wbtm_seat_dd_price_parcent = strip_tags($_POST['wbtm_seat_dd_price_parcent']);
+                $old = get_post_meta($post_id, 'wbtm_bus_seats_info_dd', true);
+                $new_dd = array();
+                $bus_seat_panels_dd = $_POST['bus_seat_panels_dd'];
+                $count = count($bus_seat_panels_dd) - 2;
+                for ($r = 0; $r <= $count; $r++) {
+                    for ($x = 1; $x <= $seat_col_dd; $x++) {
+                        $text_field_name = "dd_seat" . $x;
+                        $new_dd[$r][$text_field_name] = stripslashes(strip_tags($_POST[$text_field_name][$r]));
+                    }
+                }
+
+                if (!empty($new) && $new != $old)
+                    update_post_meta($post_id, 'wbtm_bus_seats_info_dd', $new_dd);
+                elseif (empty($new) && $old)
+                    delete_post_meta($post_id, 'wbtm_bus_seats_info_dd', $old);
+
+                update_post_meta($pid, 'wbtm_seat_cols_dd', $seat_col_dd);
+                update_post_meta($pid, 'wbtm_seat_rows_dd', $seat_row_dd);
+                update_post_meta($pid, 'wbtm_seat_dd_price_parcent', $wbtm_seat_dd_price_parcent);
+            }
+
+            update_post_meta($pid, 'wbtm_seat_type_conf', $wbtm_seat_type_conf);
+            update_post_meta($pid, 'wbtm_bus_no', $wbtm_bus_no);
+            update_post_meta($pid, 'wbtm_total_seat', $wbtm_total_seat);
+            $prev_as_driver = get_post_meta($pid, 'as_driver', true);
+            $as_driver ? update_user_meta($prev_as_driver, 'for_bus', $pid) : update_user_meta($prev_as_driver, 'for_bus', null);
+            update_post_meta($pid, 'as_driver', $as_driver);
+
+            update_post_meta($pid, 'wbtm_general_same_bus_return', $wbtm_general_same_bus_return);
+            update_post_meta($pid, 'show_boarding_time', $show_boarding_time);
+            update_post_meta($pid, 'show_dropping_time', $show_dropping_time);
+            update_post_meta($pid, 'show_upper_desk', $show_upper_desk);
+            update_post_meta($pid, 'show_pickup_point', $show_pickup_point);
+            update_post_meta($pid, 'show_extra_service', $show_extra_service);
+
+            //offday onday
+            $offday_schedule_array = array();
+            $offday_date_from = $_POST['wbtm_od_offdate_from'];
+            $offday_date_to = $_POST['wbtm_od_offdate_to'];
+            if (is_array($offday_date_from) && !empty($offday_date_from)) {
+                $i = 0;
+                for ($i = 0; $i < count($offday_date_from); $i++) {
+                    if ($offday_date_from[$i] != '') {
+                        $offday_schedule_array[$i]['from_date'] = $offday_date_from[$i];
+                        $offday_schedule_array[$i]['to_date'] = $offday_date_to[$i];
+
+                    }
+                }
+            }
+
+            $od = isset($_POST['weekly_offday']) ? $_POST['weekly_offday'] : '';
+
+
+            $ondates = $_POST['wbtm_bus_on_dates'];
+            $show_off_day = isset($_POST['show_off_day']) ? $_POST['show_off_day'] : 'no';
+            $show_operational_on_day = isset($_POST['show_operational_on_day'])?$_POST['show_operational_on_day']:'';
+
+            update_post_meta($pid, 'wbtm_bus_on_dates', $ondates);
+            update_post_meta($pid, 'wbtm_offday_schedule', $offday_schedule_array);
+            update_post_meta($pid, 'weekly_offday', $od);
+            update_post_meta($pid, 'show_operational_on_day', $show_operational_on_day);
+            update_post_meta($pid, 'show_off_day', $show_off_day);
+
+            //offday onday return
+            $ondates_return = isset($_POST['wbtm_bus_on_dates_return']) ? $_POST['wbtm_bus_on_dates_return'] : '';
+            $offday_schedule_return_array = array();
+            $offday_date_from_return = $_POST['wbtm_od_offdate_from_return'];
+            $offday_date_to_return = $_POST['wbtm_od_offdate_to_return'];
+
+            if (is_array($offday_date_from_return) && !empty($offday_date_from_return)) {
+                $i = 0;
+                for ($i = 0; $i < count($offday_date_from_return); $i++) {
+                    if ($offday_date_from_return[$i] != '') {
+                        $offday_schedule_return_array[$i]['from_date'] = $offday_date_from_return[$i];
+                        $offday_schedule_return_array[$i]['to_date'] = $offday_date_to_return[$i];
+                    }
+                }
+            }
+            $od_return = isset($_POST['weekly_offday_return']) ? $_POST['weekly_offday_return'] : '';
+            $return_show_off_day = isset($_POST['return_show_off_day']) ? $_POST['return_show_off_day'] : 'no';
+            $return_show_operational_on_day = ($ondates_return)?'yes':'no';
+
+            update_post_meta($pid, 'wbtm_bus_on_dates_return', $ondates_return);
+            update_post_meta($pid, 'wbtm_offday_schedule_return', $offday_schedule_return_array);
+            update_post_meta($pid, 'weekly_offday_return', $od_return);
+            update_post_meta($pid, 'return_show_operational_on_day', $return_show_operational_on_day);
+            update_post_meta($pid, 'return_show_off_day', $return_show_off_day);
+            //end offday onday
+
+
+            update_post_meta($pid, 'wbtm_bus_prices', $seat_prices);
+            update_post_meta($pid, 'zero_price_allow', $zero_price_allow);
+
+
             update_post_meta($pid, '_price', 0);
-            $update_seat_row = update_post_meta($pid, 'wbtm_seat_rows', $seat_row);
             $driver_seat_position = strip_tags($_POST['driver_seat_position']);
-            $update_wbtm_driver_seat_position = update_post_meta($pid, 'driver_seat_position', $driver_seat_position);
-            $update_seat_stock_status = update_post_meta($pid, '_sold_individually', 'yes');
+            update_post_meta($pid, 'driver_seat_position', $driver_seat_position);
+            update_post_meta($pid, '_sold_individually', 'yes');
         }
     }
 
 
-    public function meta_boxs()
-    {
-        global $wbtmmain, $wbtmcore;
-
-        $bus_panel_routing = array(
-            'page_nav' => __('<i class="fas fa-cog"></i> Nav Title 2', 'bus-ticket-booking-with-seat-reservation'),
-            'priority' => 10,
-            'sections' => array(
-                'section_2' => array(
-                    'title' => __('', 'bus-ticket-booking-with-seat-reservation'),
-                    'description' => __('', 'bus-ticket-booking-with-seat-reservation'),
-                    'options' => array(
-                        array(
-                            'id' => 'wbtm_bus_bp_stops',
-                            'title' => __('Boarding Point', 'bus-ticket-booking-with-seat-reservation'),
-                            'details' => __('Please select Boarding point and time ', 'bus-ticket-booking-with-seat-reservation'),
-                            'collapsible' => true,
-                            'type' => 'repeatable',
-                            'btn_text' => 'Add New Boarding Point',
-                            'title_field' => 'wbtm_bus_bp_stops_name',
-                            'fields' => array(
-                                array(
-                                    'type' => 'select',
-                                    'default' => 'option_1',
-                                    'item_id' => 'wbtm_bus_bp_stops_name',
-                                    'name' => 'Stops Name',
-                                    'args' => 'TAXN_%wbtm_bus_stops%'
-                                ),
-                                array(
-                                    'type' => 'time',
-                                    'default' => '',
-                                    'item_id' => 'wbtm_bus_bp_start_time',
-                                    'name' => 'Time'
-                                ),
-                            ),
-                        ),
-                        array(
-                            'id' => 'wbtm_bus_next_stops',
-                            'title' => __('Dropping Point', 'bus-ticket-booking-with-seat-reservation'),
-                            'details' => __('Please Select Dropping point and time ', 'bus-ticket-booking-with-seat-reservation'),
-                            'collapsible' => true,
-                            'type' => 'repeatable',
-                            'btn_text' => 'Add New Dropping Point',
-                            'title_field' => 'wbtm_bus_next_stops_name',
-                            'fields' => array(
-                                array(
-                                    'type' => 'select',
-                                    'default' => 'option_1',
-                                    'item_id' => 'wbtm_bus_next_stops_name',
-                                    'name' => 'Stops Name',
-                                    'args' => 'TAXN_%wbtm_bus_stops%'
-                                ),
-                                array(
-                                    'type' => 'time',
-                                    'default' => '',
-                                    'item_id' => 'wbtm_bus_next_end_time',
-                                    'name' => 'Time'
-                                ),
-                            ),
-                        )
-                    )
-                ),
-
-            ),
-        );
-        $bus_pricing = array(
-            'page_nav' => __('<i class="fas fa-cog"></i> Nav Title 2', 'bus-ticket-booking-with-seat-reservation'),
-            'priority' => 10,
-            'sections' => array(
-                'section_2' => array(
-                    'title' => __('', 'bus-ticket-booking-with-seat-reservation'),
-                    'description' => __('', 'bus-ticket-booking-with-seat-reservation'),
-                    'options' => array(
-                        array(
-                            'id' => 'wbtm_available_seat_type',
-                            'title' => __('Available Seat Type For this bus', 'text-domain'),
-                            'details' => __('Please select what type of seats are availabe in this bus', 'text-domain'),
-                            'type' => 'select2',
-                            'default' => '',
-                            'multiple' => true,
-                            'args' => array(
-                                'adult' => wbtm_get_seat_type_label('adult', 'Adult'),
-                                'child' => wbtm_get_seat_type_label('child', 'Child'),
-                                'infant' => wbtm_get_seat_type_label('infant', 'Infant'),
-                                'special' => wbtm_get_seat_type_label('special', 'Special')
-                            )
-                        ),
 
 
-                        array(
-                            'id' => 'wbtm_bus_prices',
-                            'title' => __('Bus Pricing', 'bus-ticket-booking-with-seat-reservation'),
-                            'details' => __('Please Select Bus Boarding & Dropping Stops and price', 'bus-ticket-booking-with-seat-reservation'),
-                            'collapsible' => true,
-                            'type' => 'repeatable',
-                            'btn_text' => 'Add New Price',
-                            'title_field' => 'wbtm_bus_bp_price_stop/wbtm_bus_dp_price_stop',
-                            'fields' => array(
-                                array(
-                                    'type' => 'select',
-                                    //  'default'=>'option_1',
-                                    'item_id' => 'wbtm_bus_bp_price_stop',
-                                    'name' => 'Start Stop Name',
-                                    'args' => 'TAXN_%wbtm_bus_stops%'
-                                ),
-                                array(
-                                    'type' => 'select',
-                                    'default' => 'option_1',
-                                    'item_id' => 'wbtm_bus_dp_price_stop',
-                                    'name' => 'End Stop Name',
-                                    'args' => 'TAXN_%wbtm_bus_stops%'
-                                ),
-                                array(
-                                    'type' => 'text',
-                                    'default' => '',
-                                    'item_id' => 'wbtm_bus_price',
-                                    'name' => wbtm_get_seat_type_label('adult', 'Adult') . ' Price'
-                                ),
-                                array(
-                                    'type' => 'text',
-                                    'default' => '',
-                                    'item_id' => 'wbtm_bus_price_return',
-                                    'name' => wbtm_get_seat_type_label('adult', 'Adult') . ' Return Price'
-                                ),
-                                array(
-                                    'type' => 'text',
-                                    'default' => '',
-                                    'item_id' => 'wbtm_bus_child_price',
-                                    'name' => wbtm_get_seat_type_label('child', 'Child') . ' Price'
-                                ),
-                                array(
-                                    'type' => 'text',
-                                    'default' => '',
-                                    'item_id' => 'wbtm_bus_child_price_return',
-                                    'name' => wbtm_get_seat_type_label('child', 'Child') . ' Return Price'
-                                ),
-                                array(
-                                    'type' => 'text',
-                                    'default' => '',
-                                    'item_id' => 'wbtm_bus_infant_price',
-                                    'name' => wbtm_get_seat_type_label('infant', 'Infant') . ' Price'
-                                ),
-                                array(
-                                    'type' => 'text',
-                                    'default' => '',
-                                    'item_id' => 'wbtm_bus_infant_price_return',
-                                    'name' => wbtm_get_seat_type_label('infant', 'Infant') . ' Return Price'
-                                ),
-                                array(
-                                    'type' => 'text',
-                                    'default' => '',
-                                    'item_id' => 'wbtm_bus_special_price',
-                                    'name' => wbtm_get_seat_type_label('special', 'Special') . ' Price'
-                                ),
-                            ),
-                        ),
-
-                    )
-                ),
-
-            ),
-        );
-        $bus_information = array(
-            'page_nav' => __('<i class="fas fa-cog"></i> Nav Title 2', 'bus-ticket-booking-with-seat-reservation'),
-            'priority' => 10,
-            'sections' => array(
-                'section_2' => array(
-                    'title' => __('', 'bus-ticket-booking-with-seat-reservation'),
-                    'description' => __('', 'bus-ticket-booking-with-seat-reservation'),
-                    'options' => array(
-
-                        array(
-                            'id' => 'wbtm_bus_no',
-                            'title' => __('Coach No', 'bus-ticket-booking-with-seat-reservation'),
-                            'details' => __('Please enter coach no here', 'bus-ticket-booking-with-seat-reservation'),
-                            'type' => 'text',
-                            'placeholder' => __('Coach No', 'bus-ticket-booking-with-seat-reservation'),
-                        ),
-
-                        array(
-                            'id' => 'wbtm_total_seat',
-                            'title' => __('Total Seat', 'bus-ticket-booking-with-seat-reservation'),
-                            'details' => __('Please enter Total Seat here', 'bus-ticket-booking-with-seat-reservation'),
-                            'type' => 'text',
-                            'placeholder' => __('Total Seat', 'bus-ticket-booking-with-seat-reservation'),
-                        ),
-
-                    )
-                ),
-
-            ),
-        );
-        $bus_off_day_information = array(
-            'page_nav' => __('<i class="fas fa-cog"></i> Nav Title 2', 'bus-ticket-booking-with-seat-reservation'),
-            'priority' => 10,
-            'sections' => array(
-                'section_2' => array(
-                    'title' => __('', 'bus-ticket-booking-with-seat-reservation'),
-                    'description' => __('', 'bus-ticket-booking-with-seat-reservation'),
-                    'options' => array(
-                        array(
-                            'id' => 'wbtm_od_start',
-                            'title' => __('Offday Start Date', 'bus-ticket-booking-with-seat-reservation'),
-                            'details' => __('Please enter Offday Start Date here', 'bus-ticket-booking-with-seat-reservation'),
-                            'type' => 'datepicker',
-                            'placeholder' => __('Offday Start Date', 'bus-ticket-booking-with-seat-reservation'),
-                        ),
-                        array(
-                            'id' => 'wbtm_od_end',
-                            'title' => __('Offday End date', 'bus-ticket-booking-with-seat-reservation'),
-                            'details' => __('Please enter Offday End date here', 'bus-ticket-booking-with-seat-reservation'),
-                            'type' => 'datepicker',
-                            'placeholder' => __('Offday End date', 'bus-ticket-booking-with-seat-reservation'),
-                        ),
-                        array(
-                            'id' => 'offday_sun',
-                            'type' => 'checkbox',
-                            'args' => array(
-                                'yes' => __('Sunday', 'bus-ticket-booking-with-seat-reservation'),
-                            ),
-                        ),
-                        array(
-                            'id' => 'offday_mon',
-                            'type' => 'checkbox',
-                            'args' => array(
-                                'yes' => __('Monday', 'bus-ticket-booking-with-seat-reservation'),
-                            ),
-                        ),
-                        array(
-                            'id' => 'offday_tue',
-                            'type' => 'checkbox',
-                            'args' => array(
-                                'yes' => __('Tuesday', 'bus-ticket-booking-with-seat-reservation'),
-                            ),
-                        ),
-                        array(
-                            'id' => 'offday_wed',
-                            'type' => 'checkbox',
-                            'args' => array(
-                                'yes' => __('Wednesday', 'bus-ticket-booking-with-seat-reservation'),
-                            ),
-                        ),
-                        array(
-                            'id' => 'offday_thu',
-                            'type' => 'checkbox',
-                            'args' => array(
-                                'yes' => __('Thursday', 'bus-ticket-booking-with-seat-reservation'),
-                            ),
-                        ),
-                        array(
-                            'id' => 'offday_fri',
-                            'type' => 'checkbox',
-                            'args' => array(
-                                'yes' => __('Friday', 'bus-ticket-booking-with-seat-reservation'),
-                            ),
-                        ),
-                        array(
-                            'id' => 'offday_sat',
-                            'type' => 'checkbox',
-                            'args' => array(
-                                'yes' => 'Saturday'
-                            ),
-                        ),
-                    )
-                ),
-
-            ),
-        );
 
 
-        $bus_on_day = array(
-            'page_nav' => __('<i class="fas fa-cog"></i> Nav Title 2', 'bus-ticket-booking-with-seat-reservation'),
-            'priority' => 10,
-            'sections' => array(
-                'section_2' => array(
-                    'title' => __('', 'bus-ticket-booking-with-seat-reservation'),
-                    'description' => __('', 'bus-ticket-booking-with-seat-reservation'),
-                    'options' => array(
-                        array(
-                            'id' => 'wbtm_bus_on_dates',
-                            'title' => __('Add Particular On Date', 'bus-ticket-booking-with-seat-reservation'),
-                            'details' => __('Please Enter Add Particular On Date, Operational Offday setting will not work if you set bus in particular date here.
 
-                                ', 'bus-ticket-booking-with-seat-reservation'),
-                            'collapsible' => true,
-                            'type' => 'repeatable',
-                            'title_field' => 'wbtm_on_date_name',
-                            'fields' => array(
-                                array(
-                                    'type' => 'date',
-                                    'default' => 'option_1',
-                                    'item_id' => 'wbtm_on_date_name',
-                                    'name' => 'Start Stop Name',
-                                )
-                            ),
-                        ),
 
-                    )
-                ),
-
-            ),
-        );
-        $route_args = array(
-            'meta_box_id' => 'bus_meta_boxes_route',
-            'meta_box_title' => __('Bus Routing Information', 'bus-ticket-booking-with-seat-reservation'),
-            //'callback'       => '_meta_box_callback',
-            'screen' => array('wbtm_bus'),
-            'context' => 'normal', // 'normal', 'side', and 'advanced'
-            'priority' => 'high', // 'high', 'low'
-            'callback_args' => array(),
-            'nav_position' => 'none', // right, top, left, none
-            'item_name' => "MagePeople",
-            'item_version' => "2.0",
-            'panels' => array(
-                'bus_panel_routing' => $bus_panel_routing
-            ),
-        );
-        $price_args = array(
-            'meta_box_id' => 'bus_meta_boxes_pricing',
-            'meta_box_title' => __('Bus Pricing Information', 'bus-ticket-booking-with-seat-reservation'),
-            //'callback'       => '_meta_box_callback',
-            'screen' => array('wbtm_bus'),
-            'context' => 'normal', // 'normal', 'side', and 'advanced'
-            'priority' => 'high', // 'high', 'low'
-            'callback_args' => array(),
-            'nav_position' => 'none', // right, top, left, none
-            'item_name' => "MagePeople",
-            'item_version' => "2.0",
-            'panels' => array(
-                'bus_pricing' => $bus_pricing
-            ),
-        );
-        $info_args = array(
-            'meta_box_id' => 'bus_meta_boxes_info',
-            'meta_box_title' => __('Bus Information', 'bus-ticket-booking-with-seat-reservation'),
-            //'callback'       => '_meta_box_callback',
-            'screen' => array('wbtm_bus'),
-            'context' => 'normal', // 'normal', 'side', and 'advanced'
-            'priority' => 'high', // 'high', 'low'
-            'callback_args' => array(),
-            'nav_position' => 'none', // right, top, left, none
-            'item_name' => "MagePeople",
-            'item_version' => "2.0",
-            'panels' => array(
-                'bus_information' => $bus_information
-            ),
-        );
-        $oday_args = array(
-            'meta_box_id' => 'bus_meta_boxes_offday',
-            'meta_box_title' => __('Operational offday settings', 'bus-ticket-booking-with-seat-reservation'),
-            //'callback'       => '_meta_box_callback',
-            'screen' => array('wbtm_bus'),
-            'context' => 'normal', // 'normal', 'side', and 'advanced'
-            'priority' => 'high', // 'high', 'low'
-            'callback_args' => array(),
-            'nav_position' => 'none', // right, top, left, none
-            'item_name' => "MagePeople",
-            'item_version' => "2.0",
-            'panels' => array(
-                'bus_off_day_information' => $bus_off_day_information
-            ),
-        );
-        $onday_args = array(
-            'meta_box_id' => 'bus_meta_boxes_onday',
-            'meta_box_title' => __('Operational Onday settings', 'bus-ticket-booking-with-seat-reservation'),
-            //'callback'       => '_meta_box_callback',
-            'screen' => array('wbtm_bus'),
-            'context' => 'normal', // 'normal', 'side', and 'advanced'
-            'priority' => 'high', // 'high', 'low'
-            'callback_args' => array(),
-            'nav_position' => 'none', // right, top, left, none
-            'item_name' => "MagePeople",
-            'item_version' => "2.0",
-            'panels' => array(
-                'bus_on_day' => $bus_on_day
-
-            ),
-        );
-
-        $BusRoute = new AddMetaBox($route_args);
-        $BusPrice = new AddMetaBox($price_args);
-        $BusInfo = new AddMetaBox($info_args);
-        $BusoDay = new AddMetaBox($oday_args);
-        $BusoNDay = new AddMetaBox($onday_args);
-    }
-}
+} // Class End
 
 new WBTMMetaBox();
