@@ -1,8 +1,8 @@
 === Bus Ticket Booking with Seat Reservation ===
-Contributors: magepeopleteam, aamahin, shohan777, arifulislamnayem
+Contributors: magepeopleteam, aamahin, shohan777
 Tags: bus ticket, bus booking, Bus
 Requires at least: 5.4
-Tested up to: 6.2.2
+Tested up to: 6.3
 WC requires at least: 5.0.0
 WC tested up to: 7.7.0
 Requires PHP: 7.2
@@ -249,4 +249,16 @@ Yes We like to hear from our customer, If you want to add any customization or y
 
 = 5.2.4 (31 July 2023)=
 
+- Security issue fixed.
+
+
+= 5.2.5 (09 Aug 2023)=
+- Bug Fixed
+- Security issue fixed.
+
+
+= 5.2.6 (10 Aug 2023)=
+- Booking not working issue fixed.
+- Seat Count wrong issue fixed.
+- Bug Fixed
 - Security issue fixed.

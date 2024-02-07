@@ -305,7 +305,11 @@ if( ! class_exists( 'AddMenuPage' ) ) {
                 endforeach;
             endif;
 
+
+
+
             update_option('whitelist_options',$whitelist_options );
+
             return $whitelist_options;
         }
 

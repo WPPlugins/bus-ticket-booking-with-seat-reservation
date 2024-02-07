@@ -3,7 +3,7 @@
  * Plugin Name: Bus Ticket Booking with Seat Reservation
  * Plugin URI: http://mage-people.com
  * Description: A Complete Bus Ticketig System for WordPress & WooCommerce
- * Version: 5.2.4
+ * Version: 5.2.6
  * Author: MagePeople Team
  * Author URI: http://www.mage-people.com/
  * Text Domain: bus-ticket-booking-with-seat-reservation
@@ -57,12 +57,15 @@ class Wbtm_Woocommerce_bus
 
     public function activation_redirect($plugin)
     {
-        if ($plugin == plugin_basename(__FILE__)) {
+        $wbtm_quick_setup_done = get_option('wbtm_quick_setup_done');
+        if ( $plugin == plugin_basename( __FILE__ ) && $wbtm_quick_setup_done != 'yes' ) {
             exit(wp_redirect(admin_url('edit.php?post_type=wbtm_bus&page=wbtm_quick_setup')));
         }
     }
     public function activation_redirect_setup( $plugin ) {
-        if ( $plugin == plugin_basename( __FILE__ ) ) {
+        
+        $wbtm_quick_setup_done = get_option('wbtm_quick_setup_done');
+        if ( $plugin == plugin_basename( __FILE__ ) && $wbtm_quick_setup_done != 'yes' ) {
             exit( wp_redirect( admin_url( 'admin.php?post_type=wbtm_bus&page=wbtm_quick_setup' ) ) );
         }
     }

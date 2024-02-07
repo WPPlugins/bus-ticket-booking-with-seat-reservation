@@ -3,7 +3,7 @@
                                 _e('No', 'bus-ticket-booking-with-seat-reservation'); ?></label>
     <input type="text" name="wbtm_bus_no" value="<?php echo $coach_no; ?>">
 </div>
-<div class="wbtm-item-row">
+<div class="wbtm-item-row wbtm-seat-count">
     <label class="item-label"><?php _e('Total Seat', 'bus-ticket-booking-with-seat-reservation'); ?></label>
     <input type="number" name="wbtm_total_seat" value="<?php echo $total_seat; ?>">
 </div>
@@ -26,7 +26,6 @@
 <div class="wbtm-item-row wbtm-seat-type-conf">
     <label class="item-label"><?php _e('Seat Type', 'bus-ticket-booking-with-seat-reservation'); ?></label>
     <select name="wbtm_seat_type_conf" id="">
-        <option value=""><?php _e('Select Seat Type', 'bus-ticket-booking-with-seat-reservation'); ?></option>
         <option value="wbtm_seat_plan" <?php echo (($wbtm_seat_type_conf == 'wbtm_seat_plan') ? 'selected' : '') ?>>
             <?php _e('Seat Plan', 'bus-ticket-booking-with-seat-reservation'); ?>
         </option>
@@ -38,13 +37,13 @@
     </select>
 </div>
 
-<?php if (mage_bus_setting_value('same_bus_return_setting', 'disable') == 'enable') : ?>
-    <div id="wbtm_same_bus_return" class="wbtm-item-row">
-        <label class="item-label"><?php echo __("Return same", "bus-ticket-booking-with-seat-reservation") . ' ' . mage_bus_setting_value('bus_menu_label'); ?></label>
-        <input type="radio" id="wbtm_same_bus_return_no" name="wbtm_general_same_bus_return" <?php echo (($wbtm_general_same_bus_return == "no" || $wbtm_general_same_bus_return == '') ? " checked" : ""); ?> value="no"> <label for="wbtm_same_bus_return_no"> <?php _e('No', 'bus-ticket-booking-with-seat-reservation') ?></label>
-        <input type="radio" id="wbtm_same_bus_return_yes" name="wbtm_general_same_bus_return" <?php echo ($wbtm_general_same_bus_return == "yes" ? " checked" : ""); ?> value="yes" style="margin-left: 20px"> <label for="wbtm_same_bus_return_yes"> <?php _e('Yes', 'bus-ticket-booking-with-seat-reservation') ?></label>
-    </div>
-<?php endif; ?>
+<?php //if (mage_bus_setting_value('same_bus_return_setting', 'disable') == 'enable') : ?>
+<!--    <div id="wbtm_same_bus_return" class="wbtm-item-row">-->
+<!--        <label class="item-label">--><?php //echo __("Return same", "bus-ticket-booking-with-seat-reservation") . ' ' . mage_bus_setting_value('bus_menu_label'); ?><!--</label>-->
+<!--        <input type="radio" id="wbtm_same_bus_return_no" name="wbtm_general_same_bus_return" --><?php //echo (($wbtm_general_same_bus_return == "no" || $wbtm_general_same_bus_return == '') ? " checked" : ""); ?><!-- value="no"> <label for="wbtm_same_bus_return_no"> --><?php //_e('No', 'bus-ticket-booking-with-seat-reservation') ?><!--</label>-->
+<!--        <input type="radio" id="wbtm_same_bus_return_yes" name="wbtm_general_same_bus_return" --><?php //echo ($wbtm_general_same_bus_return == "yes" ? " checked" : ""); ?><!-- value="yes" style="margin-left: 20px"> <label for="wbtm_same_bus_return_yes"> --><?php //_e('Yes', 'bus-ticket-booking-with-seat-reservation') ?><!--</label>-->
+<!--    </div>-->
+<?php //endif; ?>
 
 <div id="mtsa_city_zone" class="wbtm-item-row">
     <?php do_action('wbtm_subscription_route_type', $subscription_type); ?>
