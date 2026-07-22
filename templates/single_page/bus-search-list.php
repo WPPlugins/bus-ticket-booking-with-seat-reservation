@@ -12,6 +12,7 @@
 	<head>
 		<meta charset="<?php bloginfo('charset'); ?>">
 		<?php
+        // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound
 			$block_content = do_blocks('
 		<!-- wp:group {"layout":{"type":"constrained"}} -->
 		<div class="wp-block-group">
@@ -37,7 +38,7 @@ else {
 ?>
 	<div class='wbtm_default_search_listing_page'>
 		<h2><?php the_title(); ?></h2>
-		<?php echo str_replace('[wbtm-bus-search]', '', get_the_content()); ?>
+		<?php echo esc_html( str_replace('[wbtm-bus-search]', '', get_the_content()) ); ?>
 		<?php echo do_shortcode('[wbtm-bus-search]') ?>
 	</div>
 <?php

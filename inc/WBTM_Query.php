@@ -9,7 +9,7 @@
 	if (!class_exists('WBTM_Query')) {
 		class WBTM_Query {
 			public function __construct() {}
-            public static function get_bus_id($start = '', $end = '', $cat = '') {
+            public static function get_bus_id($start = '', $end = '', $cat = '', $posts_per_page = -1) {
                 $bus_ids = [];
                 $start_route_query = !empty($start) ? array(
                     'key' => 'wbtm_bus_bp_stops',
@@ -42,7 +42,7 @@
                 }
                 $args = array(
                     'post_type' => array('wbtm_bus'),
-                    'posts_per_page' => -1,
+                    'posts_per_page' => $posts_per_page,
                     'order' => 'ASC',
                     'orderby' => 'meta_value',
                     'post_status' => 'publish',
@@ -58,17 +58,114 @@
                     $bus_query->the_post();
                     $bus_ids[] = get_the_id();
                 }
-                wp_reset_query();
+                wp_reset_postdata();
                 return $bus_ids;
             }
+
+            public static function get_bus_count($start = '', $end = '', $cat = '') {
+                $start_route_query = !empty($start) ? array(
+                    'key' => 'wbtm_bus_bp_stops',
+                    'value' => $start,
+                    'compare' => 'LIKE',
+                ) : '';
+                $end_route_query = !empty($end) ? array(
+                    'key' => 'wbtm_bus_next_stops',
+                    'value' => $end,
+                    'compare' => 'LIKE',
+                ) : '';
+                $cat_query = [];
+                if (!empty($cat)) {
+                    $taxonomies = get_object_taxonomies('wbtm_bus');
+                    $cat_value = $cat;
+                    if (!empty($taxonomies)) {
+                        foreach ($taxonomies as $tax) {
+                            $term = get_term_by('id', $cat, $tax);
+                            if ($term && !is_wp_error($term)) {
+                                $cat_value = trim($term->name);
+                                break;
+                            }
+                        }
+                    }
+                    $cat_query[] = array(
+                        'key'     => 'wbtm_bus_category',
+                        'value'   => $cat_value,
+                        'compare' => '='
+                    );
+                }
+                $args = array(
+                    'post_type' => array('wbtm_bus'),
+                    'posts_per_page' => -1,
+                    'fields' => 'ids',
+                    'order' => 'ASC',
+                    'orderby' => 'meta_value',
+                    'post_status' => 'publish',
+                    'meta_query' => array(
+                        'relation' => 'AND',
+                        $start_route_query,
+                        $end_route_query,
+                        $cat_query
+                    )
+                );
+                $bus_query = new WP_Query($args);
+                $total_count = $bus_query->found_posts;
+                wp_reset_postdata();
+                return $total_count;
+            }
+
+			/**
+			 * Same-bus return: boarding index may be after dropping index on stored wbtm_route_direction.
+			 * Reverse a copy so overlap queries match forward logic.
+			 *
+			 * @param array<int, string> $routes
+			 * @return array{routes: array<int, string>, sp: int|false, ep: int|false}
+			 */
+			private static function wbtm_normalize_route_for_booking_query( $routes, $start, $end ) {
+				if ( ! is_array( $routes ) || count( $routes ) === 0 ) {
+					return [ 'routes' => $routes, 'sp' => false, 'ep' => false ];
+				}
+				$sp = false;
+				$ep = false;
+				foreach ( $routes as $idx => $place ) {
+					if ( strtolower( (string) $place ) === strtolower( (string) $start ) ) {
+						$sp = (int) $idx;
+					}
+					if ( strtolower( (string) $place ) === strtolower( (string) $end ) ) {
+						$ep = (int) $idx;
+					}
+				}
+				if ( $sp === false || $ep === false ) {
+					return [ 'routes' => $routes, 'sp' => $sp, 'ep' => $ep ];
+				}
+				if ( $sp > $ep ) {
+					$routes = array_reverse( $routes );
+					$sp     = false;
+					$ep     = false;
+					foreach ( $routes as $idx => $place ) {
+						if ( strtolower( (string) $place ) === strtolower( (string) $start ) ) {
+							$sp = (int) $idx;
+						}
+						if ( strtolower( (string) $place ) === strtolower( (string) $end ) ) {
+							$ep = (int) $idx;
+						}
+					}
+				}
+				return [ 'routes' => $routes, 'sp' => $sp, 'ep' => $ep ];
+			}
 
             public static function query_total_booked($post_id, $start, $end, $date, $ticket_name = '', $seat_name = '') {
 				$total_booked = 0;
 				if ($post_id && $start && $end && $date) {
-					$date = date('Y-m-d', strtotime($date));
+					$date = gmdate('Y-m-d', strtotime($date));
 					$seat_booked_status = WBTM_Global_Function::get_settings('wbtm_general_settings', 'set_book_status', array('processing', 'completed'));
 					$routes = WBTM_Global_Function::get_post_info($post_id, 'wbtm_route_direction', []);
 					if (sizeof($routes) > 0) {
+						$norm = self::wbtm_normalize_route_for_booking_query( $routes, $start, $end );
+						$routes = $norm['routes'];
+						$sp = $norm['sp'];
+						$ep = $norm['ep'];
+						if ( $sp === false || $ep === false ) {
+							return 0;
+						}
 						$seat_query = !empty($seat_name) ? array(
 							'key' => 'wbtm_seat',
 							'value' => $seat_name,
@@ -79,11 +176,10 @@
 							'value' => $ticket_name,
 							'compare' => '='
 						) : '';
-						$sp = array_search($start, $routes);
-						$ep = array_search($end, $routes);
 						$args = array(
 							'post_type' => 'wbtm_bus_booking',
 							'posts_per_page' => -1,
+							'fields' => 'ids',
 							'meta_query' => array(
 								array(
 									'relation' => 'AND',
@@ -118,8 +214,16 @@
 							),
 						);
 						$q = new WP_Query($args);
-						$total_booked = $q->found_posts;
-                        wp_reset_query();
+						$total_booked = 0;
+						if (sizeof($q->posts) > 0) {
+							foreach ($q->posts as $booking_id) {
+								// Fixed by Shahnur — count one full bus ticket as all covered seats 2026-05-07 01:25 PM
+								$booking_mode = WBTM_Global_Function::get_post_info($booking_id, 'wbtm_booking_mode');
+								$full_bus_seat_count = (int) WBTM_Global_Function::get_post_info($booking_id, 'wbtm_full_bus_seat_count');
+								$total_booked += ($booking_mode === 'full_bus' && $full_bus_seat_count > 0) ? $full_bus_seat_count : 1;
+							}
+						}
+                        wp_reset_postdata();
 					}
 				}
 				return $total_booked;
@@ -127,12 +231,17 @@
 			public static function query_seat_booked($post_id, $start, $end, $date) {
 				$seat_booked=[];
 				if ($post_id && $start && $end && $date) {
-					$date = date('Y-m-d', strtotime($date));
+					$date = gmdate('Y-m-d', strtotime($date));
 					$seat_booked_status = WBTM_Global_Function::get_settings('wbtm_general_settings', 'set_book_status', array('processing', 'completed'));
 					$routes = WBTM_Global_Function::get_post_info($post_id, 'wbtm_route_direction', []);
 					if (sizeof($routes) > 0) {
-						$sp = array_search($start, $routes);
-						$ep = array_search($end, $routes);
+						$norm = self::wbtm_normalize_route_for_booking_query( $routes, $start, $end );
+						$routes = $norm['routes'];
+						$sp = $norm['sp'];
+						$ep = $norm['ep'];
+						if ( $sp === false || $ep === false ) {
+							return $seat_booked;
+						}
 						$args = array(
 							'post_type' => 'wbtm_bus_booking',
 							'posts_per_page' => -1,
@@ -171,7 +280,13 @@
 						$guest_ids= get_posts($args);
 						if(sizeof($guest_ids)>0){
 							foreach ($guest_ids as $guest_id){
-								$seat_booked[]=WBTM_Global_Function::get_post_info($guest_id,'wbtm_seat');
+								$seat_name = WBTM_Global_Function::get_post_info($guest_id,'wbtm_seat');
+								if (class_exists('WBTM_Seat_Configuration')) {
+									$seat_name = WBTM_Seat_Configuration::normalize_saved_seat_value($seat_name);
+								}
+								if ($seat_name && !(class_exists('WBTM_Seat_Configuration') && WBTM_Seat_Configuration::is_non_seat_item($seat_name))) {
+									$seat_booked[] = $seat_name;
+								}
 							}
 						}
 					}
@@ -181,7 +296,7 @@
 			public static function query_ex_service_sold($post_id, $date, $ex_name) {
 				$total_booked = 0;
 				if ($post_id && $date && $ex_name) {
-					$date = date('Y-m-d', strtotime($date));
+					$date = gmdate('Y-m-d', strtotime($date));
 					$seat_booked_status = WBTM_Global_Function::get_settings('wbtm_general_settings', 'set_book_status', array('processing', 'completed'));
 					$args = array(
 						'post_type' => 'wbtm_service_booking',
@@ -223,7 +338,7 @@
 							}
 						}
 					}
-                    wp_reset_query();
+                    wp_reset_postdata();
 				}
 				return $total_booked;
 			}

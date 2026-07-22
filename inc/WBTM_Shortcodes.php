@@ -17,12 +17,21 @@
 				$defaults = $this->default_attribute();
 				$params = shortcode_atts($defaults, $attribute);
 				$cat = $params['cat'];
-				$show = $params['show'];
+				$show = (int)$params['show'];
 				$start = $params['start'];
 				$end = $params['end'];
 				$column = $params['column'];
 				$style = $params['style'];
-				$bus_ids = WBTM_Query::get_bus_id($start, $end, $cat);
+				$pagination = "";
+				
+				// For pagination, we need to get total count and limit results
+				if ($pagination === 'yes' && $show > 0) {
+					$total_buses = WBTM_Query::get_bus_count($start, $end, $cat);
+					$bus_ids = WBTM_Query::get_bus_id($start, $end, $cat, -1); // Get all for now, we'll handle display in template
+				} else {
+					$bus_ids = WBTM_Query::get_bus_id($start, $end, $cat);
+					$total_buses = count($bus_ids);
+				}
 				ob_start();
 				if (sizeof($bus_ids) > 0) {
 					$count = 0;
@@ -54,8 +63,8 @@
 									<h6 class="_allCenter"><?php echo esc_html(current($route)); ?><small><span class="fas fa-long-arrow-alt-right _mLR_xs"></span></small><?php echo esc_html(end($route)); ?></h6>
 									<div class="divider"></div>
 									<h6 class="_allCenter">
-										<strong><?php echo WBTM_Translations::text_passenger_capacity(); ?> :</strong>
-										<?php echo WBTM_Global_Function::get_post_info($bus_id, 'wbtm_get_total_seat', 0); ?>
+										<strong><?php echo esc_html( WBTM_Translations::text_passenger_capacity() ); ?> :</strong>
+										<?php echo esc_html( WBTM_Global_Function::get_post_info($bus_id, 'wbtm_get_total_seat', 0) ); ?>
 									</h6>
 									<div class="divider"></div>
 									<div class="mp_wp_editor">
@@ -64,24 +73,31 @@
 								</div>
 							<?php } ?>
 						</div>
-						<?php do_action('wbtm_pagination_section', $params, sizeof($bus_ids)); ?>
+						<?php 
+							if ($pagination === 'yes') {
+								do_action('wbtm_pagination_section', $params, $total_buses);
+							}
+						?>
 					</div>
 					<?php
 				}
 				return ob_get_clean();
 			}
 			public function wbtm_bus_search($attr, $content = null) {
-				$defaults = array("cat" => "0", "style" => '', "search-page" => '', 'left_filter' => 'off', 'left_filter_type' => 'on' ,'left_filter_operator' => 'on', 'left_filter_boarding' => 'on');
+				$defaults = array("cat" => "0", "style" => '', "search-page" => '', 'left_filter' => 'off','left_filter_input' => 'off', 'left_filter_type' => 'on' ,'left_filter_operator' => 'on', 'left_filter_boarding' => 'on');
 				$params = shortcode_atts($defaults, $attr);
+
 				$cat = $params['cat'];
 				$form_style = $params['style'];
 				$search_path = $params['search-page'];
 				$style = $params['style'];
+//				$left_filter            = $params['left_filter_input'];
 				$left_filter            = $params['left_filter'];
 				$left_filter_type       = $params['left_filter_type'];
 				$left_filter_operator   = $params['left_filter_operator'];
 				$left_filter_boarding   = $params['left_filter_boarding'];
 				ob_start();
+                // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- WooCommerce core hook
 				do_action('woocommerce_before_single_product');
 				?>
 				<div class="wbtm_style wbtm_container">

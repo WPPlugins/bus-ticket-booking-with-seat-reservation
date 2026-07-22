@@ -1,9 +1,44 @@
 //==================================================Search area==================//
 (function ($) {
 	"use strict";
+
+	let wbtm_bus_start_end = '';
+	function wbtm_set_search_button_state(parent, is_loading) {
+		parent.find('.wbtm_search_action_button:visible').each(function () {
+			let button = $(this);
+			let default_html = button.data('default-html');
+			let loading_text = button.data('loading-text') || (typeof wbtm_strings !== 'undefined' ? wbtm_strings.searching : 'Searching...');
+
+			if (!default_html) {
+				default_html = button.html();
+				button.data('default-html', default_html);
+			}
+
+			if (is_loading) {
+				button
+					.addClass('wbtm_is_loading')
+					.prop('disabled', true)
+					.html('<span class="fas fa-spinner fa-spin" aria-hidden="true"></span><span class="wbtm_search_button_text">' + loading_text + '</span>');
+			} else {
+				button
+					.removeClass('wbtm_is_loading')
+					.prop('disabled', false)
+					.html(default_html);
+			}
+		});
+	}
+
+	$(document).on("submit", "#wbtm_area form.mpForm", function () {
+		let parent = $(this).closest('#wbtm_area');
+		wbtm_set_search_button_state(parent, true);
+	});
+
 	$(document).on("click", "#wbtm_area button.get_wbtm_bus_list", function (e) {
 		e.preventDefault();
 		let parent = $(this).closest('#wbtm_area');
+		if ($(this).hasClass('wbtm_is_loading')) {
+			return false;
+		}
 		let start = parent.find('input[name="bus_start_route"]');
 		let end = parent.find('input[name="bus_end_route"]');
 		let j_date = parent.find('input[name="j_date"]');
@@ -13,68 +48,86 @@
 		let wbtm_left_filter_type = parent.find('input[name="wbtm_left_filter_type"]');
 		let wbtm_left_filter_operator = parent.find('input[name="wbtm_left_filter_operator"]');
 		let wbtm_left_filter_boarding = parent.find('input[name="wbtm_left_filter_boarding"]');
+
+
+		let left_filter_show = {
+			left_filter_input: left_filter_input.val(),
+			left_filter_type: wbtm_left_filter_type.val(),
+			left_filter_operator: wbtm_left_filter_operator.val(),
+			left_filter_boarding: wbtm_left_filter_boarding.val(),
+		}
+
 		$('body').find('.woocommerce-notices-wrapper').slideUp('fast');
 		if (!wbtm_check_required(start)) {
+			wbtm_set_search_button_state(parent, false);
 			start.trigger('click');
 			return false;
 		}
 		if (!wbtm_check_required(end)) {
+			wbtm_set_search_button_state(parent, false);
 			end.trigger('click');
 			return false;
 		}
 		if (!wbtm_check_required(j_date)) {
+			wbtm_set_search_button_state(parent, false);
 			j_date.siblings('input').focus();
 			return false;
 		} else {
 			let r_date = parent.find('input[name="r_date"]');
 			let post_id = parent.find('[name="wbtm_post_id"]').val();
 			$.ajax({
-        type: "POST",
-        url: wbtm_ajax_url,
-        data: {
-          action: "get_wbtm_bus_list",
-          start_route: start.val(),
-          end_route: end.val(),
-          j_date: j_date.val(),
-          r_date: r_date.val(),
-          post_id: post_id,
-          style: style.val(),
-          btn_show: btn_show.val(),
-		  left_filter_show:{
-			  left_filter_input : left_filter_input.val(),
-			  left_filter_type : wbtm_left_filter_type.val(),
-			  left_filter_operator : wbtm_left_filter_operator.val(),
-			  left_filter_boarding : wbtm_left_filter_boarding.val(),
-		  },
-          backend_order: window.location.href.search("wbtm_backend_order"),
-        },
-        beforeSend: function () {
-          wbtm_loader(parent.find(".wbtm_search_result"));
-        },
-		  success: function (data) {
-          parent
-            .find(".wbtm_search_result")
-            .html(data)
-            .promise()
-            .done(function () {
-              wbtm_loaderRemove(parent.find(".wbtm_search_area"));
-              wbtm_loadBgImage();
-            });
-        },
-        error: function (response) {
-          console.log(response);
-        },
-      });
+				type: "POST",
+				url: wbtm_ajax_url,
+				data: {
+					action: "get_wbtm_bus_list",
+					nonce: wbtm_nonce,
+					start_route: start.val(),
+					end_route: end.val(),
+					j_date: j_date.val(),
+					r_date: r_date.val(),
+					post_id: post_id,
+					style: style.val(),
+					btn_show: btn_show.val(),
+					wbtm_bus_start_end_id: wbtm_bus_start_end,
+					left_filter_show: JSON.stringify(left_filter_show),
+					// backend_order: window.location.href.search("wbtm_backend_order"),
+				},
+				beforeSend: function () {
+					wbtm_set_search_button_state(parent, true);
+					wbtm_loader(parent.find(".wbtm_search_result"));
+				},
+				success: function (data) {
+					parent
+						.find(".wbtm_search_result")
+						.html(data)
+						.promise()
+						.done(function () {
+							wbtm_loaderRemove(parent.find(".wbtm_search_area"));
+							wbtm_set_search_button_state(parent, false);
+							wbtm_loadBgImage();
+						});
+				},
+				error: function (response) {
+					wbtm_set_search_button_state(parent, false);
+					console.log(response);
+				},
+			});
 		}
 	});
 	$(document).on("click", "#wbtm_area button.wbtm_next_date", function () {
+		wbtm_bus_start_end = $(this).closest('.wbtm-bus-lists').attr('id');
 		let date = $(this).data('date');
 		let parent = $(this).closest('#wbtm_area');
 		$('body').find('.woocommerce-notices-wrapper').slideUp('fast');
+		// $('body').find('#wbtm_selected_bus_notification').slideUp('fast');
 		let name = $(this).closest('#wbtm_return_container').length > 0 ? 'r_date' : 'j_date';
 		parent.find('input[name=' + name + ']').val(date).promise().done(function () {
-			parent.find('.get_wbtm_bus_list,.wbtm_bus_submit').trigger('click');
+			parent.find('.get_wbtm_bus_list').trigger('click');
 		});
+
+		// $("#wbtm_date_return_route_start").fadeOut();
+		$("#wbtm_date_return_route_return").fadeIn();
+
 	});
 	$(document).on("mp_change", "div.wbtm_search_area .wbtm_start_point input.formControl", function () {
 		let current = $(this);
@@ -84,7 +137,7 @@
 		$('body').find('.woocommerce-notices-wrapper').slideUp('fast');
 		parent.find('.wbtm_dropping_point .wbtm_input_select_list').remove();
 		target.find('input.formControl').val('');
-		wbtm_loader_xs(target);
+		wbtm_loader_xs(target.find('.marker'));
 		let exit_route = 0;
 		parent.find('.wbtm_start_point .wbtm_input_select_list li').each(function () {
 			let current_route = $(this).data('value');
@@ -101,6 +154,7 @@
 						"action": "get_wbtm_dropping_point",
 						"start_route": start_route,
 						"post_id": post_id,
+						"nonce": wbtm_nonce,
 					},
 					success: function (data) {
 						target.append(data).promise().done(function () {
@@ -118,7 +172,6 @@
 				current.val('').trigger('click');
 			}
 		});
-		//alert(start_route);
 	});
 	$(document).on("mp_change", "div.wbtm_search_area .wbtm_dropping_point input.formControl", function () {
 		let current = $(this);
@@ -133,14 +186,13 @@
 			}
 		}).promise().done(function () {
 			wbtm_load_journey_date(parent);
-		}).promise().done(function (){
+		}).promise().done(function () {
 			if (exit_route > 0) {
 				parent.find('input[name="j_date"]').siblings('input').focus();
 			} else {
 				current.val('').trigger('click');
 			}
 		});
-		//alert(start_route);
 	});
 	function wbtm_load_journey_date(parent) {
 		let post_id = parent.find('[name="wbtm_post_id"]').val();
@@ -155,9 +207,10 @@
 				"start_route": start_route,
 				"end_route": end_route,
 				"post_id": post_id,
+				"nonce": wbtm_nonce,
 			},
 			beforeSend: function () {
-				wbtm_loader_xs(target);
+				wbtm_loader_xs(target.find('.calendar'));
 			},
 			success: function (data) {
 				target.html(data);
@@ -177,8 +230,6 @@
 			let start_route = parent.find('[name="bus_start_route"]').val();
 			let end_route = parent.find('input[name="bus_end_route"]').val();
 			let post_id = parent.find('[name="wbtm_post_id"]').val();
-			//alert(date);
-			//alert(end_route);
 			$.ajax({
 				type: 'POST',
 				url: wbtm_ajax_url,
@@ -188,9 +239,10 @@
 					"end_route": end_route,
 					"j_date": date,
 					"post_id": post_id,
+					"nonce": wbtm_nonce,
 				},
 				beforeSend: function () {
-					wbtm_loader_xs(target);
+					wbtm_loader_xs(target.find('.calendar'));
 				},
 				success: function (data) {
 					target.html(data);
@@ -213,58 +265,106 @@
 }(jQuery));
 //====================================================================//
 (function ($) {
-  "use strict";
-  $(document).on("click", "#get_wbtm_bus_details", function () {
-    let parent = $(this).closest(".wbtm_bus_list_area");
-    let post_id = $(this).attr("data-bus_id");
-    let target = parent.find("[data-row_id=" + post_id + "]");
-    $("body").find(".woocommerce-notices-wrapper").slideUp("fast");
-    if ($(this).hasClass("mActive")) {
-      target.find(">div").slideUp("fast");
-      wbtm_all_content_change($(this));
-    } else {
-      parent.find("#get_wbtm_bus_details.mActive").each(function () {
-        $(this).trigger("click");
-      });
-      let start = parent.find('input[name="wbtm_start_route"]').val();
-      let end = parent.find('input[name="wbtm_end_route"]').val();
-      let date = parent.find('input[name="wbtm_date"]').val();
-      let j_date = parent.find('input[name="j_date"]').val();
-      let r_date = parent.find('input[name="r_date"]').val();
-      if (start && end && date && post_id) {
-        $.ajax({
-          type: "POST",
-          url: wbtm_ajax_url,
-          data: {
-            action: "get_wbtm_bus_details",
-            start_route: start,
-            end_route: end,
-            post_id: post_id,
-            date: date,
-			  j_date: j_date,
-			  r_date: r_date,
-            backend_order: window.location.href.search("wbtm_backend_order"),
-          },
-          beforeSend: function () {
-            wbtm_loader(parent);
-          },
-          success: function (data) {
-            target.html(data);
-            wbtm_loaderRemove(parent);
-            wbtm_loadBgImage();
-          },
-          error: function (response) {
-            console.log(response);
-          },
-        });
-      }
-      wbtm_all_content_change($(this));
-    }
-  });
+	"use strict";
+	$(document).on("click", "#get_wbtm_bus_details", function () {
+		let parent = $(this).closest(".wbtm_bus_list_area");
+		let currentButton = $(this);
+		let post_id = $(this).attr("data-bus_id");
+		let target = parent.find("[data-row_id=" + post_id + "]");
+		$("body").find(".woocommerce-notices-wrapper").slideUp("fast");
+		if ($(this).hasClass("mActive")) {
+			target.find(">div").slideUp("fast");
+			wbtm_all_content_change($(this));
+		} else {
+			parent.find("#get_wbtm_bus_details.mActive").each(function () {
+				$(this).trigger("click");
+			});
+			let start = parent.find('input[name="wbtm_start_route"]').val();
+			let end = parent.find('input[name="wbtm_end_route"]').val();
+			let date = parent.find('input[name="wbtm_date"]').val();
+			let j_date = parent.find('input[name="j_date"]').val();
+			let r_date = parent.find('input[name="r_date"]').val();
+			if (start && end && date && post_id) {
+				$.ajax({
+					type: "POST",
+					url: wbtm_ajax_url,
+					data: {
+						action: "get_wbtm_bus_details",
+						start_route: start,
+						end_route: end,
+						post_id: post_id,
+						nonce: wbtm_nonce,
+						date: date,
+						j_date: j_date,
+						r_date: r_date,
+						// Fixed by Shahnur - 2026-04-23 02:50 PM (Asia/Dhaka)
+						// Each bus row can resolve to a different fare leg, so read it from the clicked result.
+						wbtm_price_leg:
+							currentButton.attr("data-price-leg") ||
+							parent.find('input[name="wbtm_price_leg"]').val() ||
+							"outbound",
+						backend_order: window.location.href.search("wbtm_backend_order"),
+					},
+					beforeSend: function () {
+						wbtm_loader(parent);
+					},
+					success: function (data) {
+						target.html(data);
+						wbtm_loaderRemove(parent);
+						wbtm_loadBgImage();
+
+						// // Auto-select first available seat or set quantity to 1
+						// setTimeout(function() {
+						//   // Check if it's seat plan layout
+						//   if (target.find('.wbtm_seat_plan_area').length > 0) {
+						//     // Auto-click first available seat in seat plan
+						//     var firstAvailableSeat = target.find('.seat_available').first();
+						//     if (firstAvailableSeat.length > 0) {
+						//       firstAvailableSeat.trigger('click');
+						//     }
+						//   } else {
+						//     // For without seat plan, set first quantity input to 1
+						//     var firstQtyInput = target.find('input[name="wbtm_seat_qty[]"]').first();
+						//     if (firstQtyInput.length > 0 && firstQtyInput.val() == 0) {
+						//       firstQtyInput.val(1).trigger('change');
+						//     }
+						//   }
+						// }, 100);
+					},
+					error: function (response) {
+						console.log(response);
+					},
+				});
+			}
+			wbtm_all_content_change($(this));
+		}
+	});
 })(jQuery);
 //====================================================================//
 (function ($) {
 	"use strict";
+	function wbtm_set_loading_button_state(button, is_loading) {
+		let default_html = button.data('default-html');
+		let loading_text = button.data('loading-text') || (typeof wbtm_strings !== 'undefined' ? wbtm_strings.loading : 'Loading...');
+
+		if (!default_html) {
+			default_html = button.html();
+			button.data('default-html', default_html);
+		}
+
+		if (is_loading) {
+			button
+				.addClass('wbtm_is_loading')
+				.prop('disabled', true)
+				.html('<span class="fas fa-spinner fa-spin" aria-hidden="true"></span><span class="wbtm_loading_button_text">' + loading_text + '</span>');
+		} else {
+			button
+				.removeClass('wbtm_is_loading')
+				.prop('disabled', false)
+				.html(default_html);
+		}
+	}
+
 	function wbtm_price_calculation(parent) {
 		let total_qty = wbtm_seat_qty(parent);
 		wbtm_seat_calculation(parent, total_qty);
@@ -283,6 +383,9 @@
 			parent.find('.wbtm_form_submit_area').slideUp('fast');
 			target_summary.html(wbtm_price_format(total));
 		}
+		// Added by Shahnur 2026-06-02 — keep the raw numeric total so it can be sent to the
+		// server without depending on locale-formatted text (e.g. "39,00 lei" was collapsing to 3900).
+		target_summary.attr('data-raw-total', total);
 	}
 	function wbtm_ticket_price(parent) {
 		let total = 0;
@@ -334,6 +437,10 @@
 	$(document).on('click', '.wbtm_registration_area .seat_available', function () {
 		let current = $(this);
 		let parent = current.closest('.wbtm_registration_area');
+
+		// Allow multiple seat selection within the same cabin/coach
+		// No restrictions needed - users can select multiple seats per cabin
+
 		if (current.hasClass('seat_selected')) {
 			let target = current.closest('.mp_seat_item').find('.wbtm_seat_item_list li:first-child');
 			if (target.length > 0) {
@@ -367,9 +474,22 @@
 		let current_tr = current.closest('tr');
 		let seat_name = current_tr.attr('data-seat_name');
 		let seat_type = current_tr.attr('data-seat_type');
+		let cabin_index = current_tr.attr('data-cabin_index');
 		let parent = current.closest('.wbtm_registration_area');
+
 		parent.find('.seat_available.seat_selected').each(function () {
-			if ($(this).attr('data-seat_name') === seat_name && $(this).attr('data-seat_type') === seat_type) {
+			let seat_name_match = $(this).attr('data-seat_name') === seat_name;
+			let seat_type_match = $(this).attr('data-seat_type') === seat_type;
+			let cabin_index_match = true;
+
+			// For cabin seats, also check cabin index
+			if (cabin_index) {
+				cabin_index_match = $(this).attr('data-cabin_index') === cabin_index;
+			} else {
+				cabin_index_match = !$(this).attr('data-cabin_index');
+			}
+
+			if (seat_name_match && seat_type_match && cabin_index_match) {
 				$(this).trigger('click');
 				return false;
 			}
@@ -377,6 +497,7 @@
 	});
 	function wbtm_seat_calculation(parent, total_qty) {
 		if (parent.find('.wbtm_seat_plan_area').length > 0) {
+			// Handle legacy seat plan (single bus)
 			let upper_area = parent.find('.wbtm_seat_plan_lower');
 			if (upper_area.length > 0) {
 				let upper_target = parent.find('[name="wbtm_selected_seat"]');
@@ -391,6 +512,7 @@
 					upper_target_type.val(seats_type);
 				});
 			}
+
 			let lower_area = parent.find('.wbtm_seat_plan_upper');
 			if (lower_area.length > 0) {
 				let lower_target = parent.find('[name="wbtm_selected_seat_dd"]');
@@ -405,6 +527,26 @@
 					lower_target_type.val(seats_dd_type);
 				});
 			}
+
+			// Handle multi-cabin seat plans
+			parent.find('.wbtm_cabin_section').each(function () {
+				let cabin_section = $(this);
+				let cabin_index = cabin_section.find('.wbtm_cabin_seat_plan').attr('data-cabin-index');
+				if (cabin_index !== undefined) {
+					let cabin_target = parent.find('[name="wbtm_selected_seat_cabin_' + cabin_index + '"]');
+					let cabin_target_type = parent.find('[name="wbtm_selected_seat_type_cabin_' + cabin_index + '"]');
+					let seats = '';
+					let seats_type = '';
+					cabin_section.find('.seat_available.seat_selected').each(function () {
+						seats = seats ? seats + ',' + $(this).attr('data-seat_name') : $(this).attr('data-seat_name');
+						seats_type = seats_type ? seats_type + ',' + $(this).attr('data-seat_type') : $(this).attr('data-seat_type');
+					}).promise().done(function () {
+						cabin_target.val(seats);
+						cabin_target_type.val(seats_type);
+					});
+				}
+			});
+
 			wbtm_selected_seat_details(parent, total_qty)
 		}
 	}
@@ -414,40 +556,80 @@
 			if (total_qty > 0) {
 				let item_length = target.find('.wbtm_remove_area').length;
 				//if (item_length !== total_qty) {
-					let hidden_target_tr = parent.find('.wbtm_item_hidden .wbtm_remove_area');
-					parent.find('.seat_available.seat_selected').each(function () {
-						let seat_name = $(this).attr('data-seat_name');
-						let seat_type = $(this).attr('data-seat_type');
-						if (target.find('[data-seat_name="' + seat_name + '"]').length === 0) {
-							wbtm_reload_selected_seat($(this),hidden_target_tr,target);
-						}else{
-							if (target.find('[data-seat_name="' + seat_name + '"]').length === 1 && target.find('[data-seat_type="' + seat_type + '"]').length === 0) {
-								target.find('[data-seat_name="' + seat_name + '"]').remove();
-								wbtm_reload_selected_seat($(this),hidden_target_tr,target);
+				let hidden_target_tr = parent.find('.wbtm_item_hidden .wbtm_remove_area');
+				parent.find('.seat_available.seat_selected').each(function () {
+					let seat_name = $(this).attr('data-seat_name');
+					let seat_type = $(this).attr('data-seat_type');
+					let cabin_index = $(this).attr('data-cabin_index');
+
+					// Create unique identifier for cabin seats (seat_name + cabin_index)
+					let seat_identifier = cabin_index ? seat_name + '_cabin_' + cabin_index : seat_name;
+
+					// Check if this seat (considering cabin) is already in the summary
+					let existing_row;
+					if (cabin_index) {
+						existing_row = target.find('.wbtm_remove_area[data-seat_name="' + seat_name + '"][data-cabin_index="' + cabin_index + '"]');
+					} else {
+						existing_row = target.find('.wbtm_remove_area[data-seat_name="' + seat_name + '"]').not('[data-cabin_index]');
+					}
+
+					if (existing_row.length > 0) {
+						// If type matches, do nothing, otherwise update the row
+						if (existing_row.attr('data-seat_type') !== seat_type) {
+							let seat_label = $(this).attr('data-seat_label');
+							let seat_price = $(this).attr('data-seat_price');
+
+							existing_row.attr('data-seat_type', seat_type);
+							existing_row.find('.insert_seat_label').html(seat_label);
+							existing_row.find('.insert_seat_price').html(wbtm_price_format(seat_price));
+						}
+
+						// Clean up duplicates if any
+						if (existing_row.length > 1) {
+							existing_row.not(':first').remove();
+						}
+					} else {
+						wbtm_reload_selected_seat($(this), hidden_target_tr, target);
+					}
+				}).promise().done(function () {
+					item_length = target.find('.wbtm_remove_area').length;
+					if (item_length !== total_qty) {
+						target.find('.wbtm_remove_area').each(function () {
+							let seat_name = $(this).attr('data-seat_name');
+							let cabin_index = $(this).attr('data-cabin_index');
+
+							// Find matching selected seat considering cabin context
+							let matching_selected_seat;
+							if (cabin_index) {
+								matching_selected_seat = parent.find('.seat_available.seat_selected[data-seat_name="' + seat_name + '"][data-cabin_index="' + cabin_index + '"]');
+							} else {
+								matching_selected_seat = parent.find('.seat_available.seat_selected[data-seat_name="' + seat_name + '"]').not('[data-cabin_index]');
 							}
-						}
-					}).promise().done(function () {
-						item_length = target.find('.wbtm_remove_area').length;
-						if (item_length !== total_qty) {
-							target.find('.wbtm_remove_area').each(function () {
-								let seat_name = $(this).attr('data-seat_name');
-								if (parent.find('.seat_available.seat_selected[data-seat_name="' + seat_name + '"]').length === 0) {
-									$(this).remove();
-								}
-							});
-						}
-					});
+
+							if (matching_selected_seat.length === 0) {
+								$(this).remove();
+							}
+						});
+					}
+				});
 				//}
 			} else {
 				target.html('');
 			}
 		}
 	}
-	function wbtm_reload_selected_seat(current,hidden_target_tr,target){
+	function wbtm_reload_selected_seat(current, hidden_target_tr, target) {
 		let seat_label = current.attr('data-seat_label');
 		let seat_price = current.attr('data-seat_price');
 		let seat_name = current.attr('data-seat_name');
 		let seat_type = current.attr('data-seat_type');
+		let cabin_index = current.attr('data-cabin_index');
+
+		// Set cabin index if it exists
+		if (cabin_index) {
+			hidden_target_tr.attr('data-cabin_index', cabin_index);
+		}
+
 		hidden_target_tr.attr('data-seat_type', seat_type).attr('data-seat_name', seat_name).promise().done(function () {
 			hidden_target_tr.find('.insert_seat_label').html(seat_label);
 			hidden_target_tr.find('.insert_seat_name').html(seat_name);
@@ -466,8 +648,22 @@
 				if (parent.find('.wbtm_seat_plan_area').length > 0) {
 					parent.find('.seat_available.seat_selected').each(function () {
 						let seat_name = $(this).attr('data-seat_name');
-						if (form_target.find('[data-seat_name="' + seat_name + '"]').length === 0) {
-							hidden_target.find('.wbtm_attendee_item').attr('data-seat_name', seat_name);
+						let cabin_index = $(this).attr('data-cabin_index');
+
+						// Check if this seat (considering cabin) is already in the attendee form
+						let seat_already_in_form = false;
+						if (cabin_index) {
+							seat_already_in_form = form_target.find('[data-seat_name="' + seat_name + '"][data-cabin_index="' + cabin_index + '"]').length > 0;
+						} else {
+							seat_already_in_form = form_target.find('[data-seat_name="' + seat_name + '"]').not('[data-cabin_index]').length > 0;
+						}
+
+						if (!seat_already_in_form) {
+							let attendee_item = hidden_target.find('.wbtm_attendee_item');
+							attendee_item.attr('data-seat_name', seat_name);
+							if (cabin_index) {
+								attendee_item.attr('data-cabin_index', cabin_index);
+							}
 							hidden_target.find('.wbtm_seat_name').html(seat_name).promise().done(function () {
 								form_target.append(hidden_target.html());
 							}).promise().done(function () {
@@ -479,7 +675,17 @@
 						if (form_length !== total_qty) {
 							form_target.find('.wbtm_attendee_item').each(function () {
 								let seat_name = $(this).attr('data-seat_name');
-								if (parent.find('.seat_available.seat_selected[data-seat_name="' + seat_name + '"]').length === 0) {
+								let cabin_index = $(this).attr('data-cabin_index');
+
+								// Find matching selected seat considering cabin context
+								let matching_selected_seat;
+								if (cabin_index) {
+									matching_selected_seat = parent.find('.seat_available.seat_selected[data-seat_name="' + seat_name + '"][data-cabin_index="' + cabin_index + '"]');
+								} else {
+									matching_selected_seat = parent.find('.seat_available.seat_selected[data-seat_name="' + seat_name + '"]').not('[data-cabin_index]');
+								}
+
+								if (matching_selected_seat.length === 0) {
 									$(this).remove();
 								}
 							});
@@ -505,4 +711,422 @@
 			form_target.html('').slideUp(250);
 		}
 	}
+
+	// Handle cabin seat plan toggle
+	$(document).on('click', '.wbtm_cabin_toggle', function () {
+		let header = $(this);
+		let cabin_section = header.closest('.wbtm_cabin_section');
+		let seat_plan = cabin_section.find('.wbtm_cabin_seat_plan');
+		let arrow = header.find('.wbtm_toggle_arrow');
+		let isExpanded = seat_plan.attr('aria-expanded') === 'true';
+
+		if (isExpanded) {
+			seat_plan.slideUp(300).attr('aria-expanded', 'false');
+			cabin_section.removeClass('expanded').addClass('collapsed');
+			arrow.text('▼'); // Show down arrow when collapsed
+		} else {
+			seat_plan.slideDown(300).attr('aria-expanded', 'true');
+			cabin_section.removeClass('collapsed').addClass('expanded');
+			arrow.text('▲'); // Show up arrow when expanded
+		}
+	});
+
+	// Initialize cabin arrows and classes on page load
+	$(document).ready(function () {
+		$('.wbtm_cabin_section').each(function () {
+			let cabin_section = $(this);
+			let seat_plan = cabin_section.find('.wbtm_cabin_seat_plan');
+			let arrow = cabin_section.find('.wbtm_toggle_arrow');
+
+			if (seat_plan.attr('aria-expanded') === 'true') {
+				cabin_section.addClass('expanded');
+				arrow.text('▲'); // Up arrow for expanded
+			} else {
+				cabin_section.addClass('collapsed');
+				arrow.text('▼'); // Down arrow for collapsed
+			}
+		});
+	});
+
+
+	$(document).on('click', '.wbtm_return_icon', function (e) {
+
+		let parent = $(this).closest('.wbtm_return_bus_lists_holder');
+		let listHolder = parent.find('#wbtm_return_container');
+		listHolder.toggle(200);
+
+	});
+	$(document).on('click', '.wbtm_departure_icon', function (e) {
+
+		let parent = $(this).closest('.wbtm_departure_bus_lists_holder');
+		let listHolder = parent.find('#start_bus');
+		listHolder.toggle(200);
+
+	});
+
+	$(document).on('click', '.wtbm_start_route', function (e) {
+
+		$('#wbtm_date_return_route_start').removeClass('wbtm_tab_active');
+		$('#wbtm_date_start_route').addClass('wbtm_tab_active');
+
+		$('#wbtm_return_container').fadeOut();
+		let parent = $(this).closest('.wbtm_departure_bus_lists_holder');
+		let listHolder = parent.find('#start_bus');
+		listHolder.fadeIn(200);
+
+	});
+
+	$(document).on('click', '.wtbm_return_route', function (e) {
+		let outboundCard = $('#wbtm_seleced_start_bus .wbtm_selected_bus_card');
+		if (outboundCard.length === 0) {
+			e.preventDefault();
+			// Fixed by Shahnur - 2026-04-23 03:00 PM (Asia/Dhaka)
+			// Do not allow return-tab browsing before the outbound bus is placed.
+			wbtm_toast($(this).data('alert') || (typeof wbtm_strings !== 'undefined' ? wbtm_strings.place_departure_first : 'Please place departure bus first.'));
+			return false;
+		}
+		wtbm_active_return_bus_tab_data();
+
+	});
+
+	function wtbm_active_return_bus_tab_data() {
+		$('#wbtm_date_start_route').removeClass('wbtm_tab_active');
+		$('#wbtm_date_return_route_start').addClass('wbtm_tab_active');
+
+		$('#start_bus').fadeOut();
+		let parent = $(this).closest('.wbtm_return_bus_lists_holder');
+		let listHolder = $('#wbtm_return_container');
+		listHolder.fadeIn(200);
+		wbtm_filter_return_buses_by_outbound_time();
+	}
+
+	function wbtm_parse_bus_datetime(value) {
+		if (!value) {
+			return null;
+		}
+
+		let normalized = String(value).trim();
+		if (!normalized) {
+			return null;
+		}
+
+		normalized = normalized.replace(' ', 'T');
+		if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(normalized)) {
+			normalized += ':00';
+		}
+
+		let timestamp = Date.parse(normalized);
+		return Number.isNaN(timestamp) ? null : timestamp;
+	}
+
+	function wbtm_normalize_date_only(value) {
+		let timestamp = wbtm_parse_bus_datetime(value);
+		if (timestamp !== null) {
+			return new Date(timestamp).toISOString().slice(0, 10);
+		}
+
+		let fallback = String(value || '').trim();
+		return fallback || null;
+	}
+
+	/**
+	 * Filter return buses so that, on same-day return journeys,
+	 * only buses departing AFTER the outbound bus arrives are shown.
+	 */
+	function wbtm_filter_return_buses_by_outbound_time() {
+		var outboundCard = $('#wbtm_seleced_start_bus .wbtm_selected_bus_card');
+		if (outboundCard.length === 0) {
+			// No outbound bus selected yet — show all return buses
+			$('#wbtm_return_container .wtbm_bus_counter').show();
+			return;
+		}
+
+		var outboundBpTime = outboundCard.data('outbound-bp-time');
+		var outboundDpTime = outboundCard.data('outbound-dp-time');
+		var jDate          = outboundCard.data('j-date');
+		var rDate          = outboundCard.data('r-date');
+		var normalizedJDate = wbtm_normalize_date_only(jDate);
+		var normalizedRDate = wbtm_normalize_date_only(rDate);
+
+		// Only filter when return date equals journey date and we know the outbound travel window.
+		if (!outboundBpTime || !outboundDpTime || !normalizedJDate || !normalizedRDate || normalizedJDate !== normalizedRDate) {
+			$('#wbtm_return_container .wtbm_bus_counter').show();
+			return;
+		}
+
+		var outboundArrivalTimestamp = wbtm_parse_bus_datetime(outboundDpTime);
+		if (outboundArrivalTimestamp === null) {
+			$('#wbtm_return_container .wtbm_bus_counter').show();
+			return;
+		}
+
+		$('#wbtm_return_container .wtbm_bus_counter').each(function () {
+			var busBpTime = $(this).data('bp-time');
+			var sameBusReturn = String($(this).data('same-bus-return') || '0') === '1';
+			var busDepartureTimestamp = wbtm_parse_bus_datetime(busBpTime);
+			// Fixed by Shahnur - 2026-04-23 03:42 PM (Asia/Dhaka)
+			// Apply same-day time validation only to buses that explicitly enable same-bus return trips.
+			if (sameBusReturn && busDepartureTimestamp !== null && busDepartureTimestamp < outboundArrivalTimestamp) {
+				$(this).hide();
+			} else {
+				$(this).show();
+			}
+		});
+	}
+
+
+	$(document).on('click', '#wbtm_add_to_cart', function (e) {
+		e.preventDefault();
+
+		let this_btn = $(this);
+		if (this_btn.hasClass('wbtm_is_loading')) {
+			return false;
+		}
+		let form = this_btn.closest('form');
+
+		let isValid = true;
+		form.find('input[required], select[required], textarea[required]').each(function () {
+			if ($(this).val().trim() === '') {
+				$(this).addClass('wbtm_input_error');
+				isValid = false;
+			} else {
+				$(this).removeClass('wbtm_input_error');
+			}
+		});
+		if (!isValid) {
+			alert(typeof wbtm_strings !== 'undefined' ? wbtm_strings.fill_required_fields : 'Please fill all required fields');
+			return;
+		}
+		wbtm_set_loading_button_state(this_btn, true);
+		// Fixed by Shahnur 2026-06-02 — send the raw numeric total, not the locale-formatted text.
+		// Reading ".wbtm_total" text (e.g. "39,00 lei") corrupted the value server-side (39 -> 3900).
+		let priceTotalEl = $(this).closest('.wbtm_form_submit_area').find('.wbtm_total');
+		let priceVal = priceTotalEl.attr('data-raw-total');
+		if (typeof priceVal === 'undefined' || priceVal === '') {
+			// Fallback: strip everything except digits, separators and minus, then normalise to a dot decimal.
+			let raw = (priceTotalEl.text() || '').replace(/[^0-9.,-]/g, '');
+			if (wbtm_currency_thousands_separator) {
+				raw = raw.split(wbtm_currency_thousands_separator).join('');
+			}
+			if (wbtm_currency_decimal && wbtm_currency_decimal !== '.') {
+				raw = raw.replace(wbtm_currency_decimal, '.');
+			}
+			priceVal = parseFloat(raw) || 0;
+		}
+
+		let burPosition = this_btn.closest('.wbtm-bus-lists').attr('id');
+		let numberOfBuses = $('#wbtm_return_container .wtbm_bus_counter').length;
+
+		let wbtm_cabin_mode_enabled = form.find(':input[name=wbtm_cabin_mode_enabled]').val();
+
+		const cabinSeats = [];
+		$('input[name^="wbtm_selected_seat_cabin_"]').each(function () {
+			const value = $(this).val();
+			if (!value) return;
+			const cabin = this.name.replace('wbtm_selected_seat_cabin_', '');
+			cabinSeats.push({
+				cabin: cabin,
+				seat: value
+			});
+		});
+
+		const cabinSeatTypes = [];
+		$('input[name^="wbtm_selected_seat_type_cabin_"]').each(function () {
+			const value = $(this).val();
+			if (!value) return;
+			const cabin = this.name.replace('wbtm_selected_seat_type_cabin_', '');
+			cabinSeatTypes.push({
+				cabin: cabin,
+				seat: value
+			});
+		});
+
+
+		// data = JSON.stringify(data);
+		let extraServiceNames = form
+			.find(':input[name="extra_service_name[]"]')
+			.map(function () {
+				return $(this).val();
+			})
+			.get();
+		let extraServiceQty = form
+			.find(':input[name="extra_service_qty[]"]')
+			.map(function () {
+				return $(this).val();
+			})
+			.get();
+
+		// Include attendee fields for both seat-plan and without-seat-plan flows.
+		// We only collect from the rendered attendee area to avoid the hidden template copy.
+		let attendeeFormData = {};
+		form.find('.wbtm_attendee_area :input[name]').each(function () {
+			let input = $(this);
+			let rawName = input.attr('name') || '';
+			if (!rawName) {
+				return;
+			}
+			let fieldName = rawName.endsWith('[]') ? rawName.slice(0, -2) : rawName;
+			if (!fieldName) {
+				return;
+			}
+			if (!Array.isArray(attendeeFormData[fieldName])) {
+				attendeeFormData[fieldName] = [];
+			}
+			let value = input.val();
+			attendeeFormData[fieldName].push(value ?? '');
+		});
+
+		let requestData = {
+			"action": "wbtm_ajax_add_to_cart",
+			"price_val": encodeURIComponent(priceVal),
+			"wbtm_post_id": form.find(':input[name=wbtm_post_id]').val(),
+			"wbtm_price_leg": form.find(':input[name=wbtm_price_leg]').val() || "outbound",
+			"wbtm_start_point": form.find(':input[name=wbtm_start_point]').val(),
+			"wbtm_cabin_mode_enabled": wbtm_cabin_mode_enabled,
+			"wbtm_start_time": form.find(':input[name=wbtm_start_time]').val(),
+			"wbtm_bp_place": form.find(':input[name=wbtm_bp_place]').val(),
+			"wbtm_bp_time": form.find(':input[name=wbtm_bp_time]').val(),
+			"wbtm_pickup_point": form.find(':input[name=wbtm_pickup_point]').val(),
+			"wbtm_seat_qty": form.find(':input[name="wbtm_seat_qty[]"]').map(function () { return $(this).val(); }).get(),
+			"wbtm_passenger_type": form.find(':input[name="wbtm_passenger_type[]"]').map(function () { return $(this).val(); }).get(),
+			"wbtm_seat_price": form.find(':input[name="wbtm_seat_price[]"]').map(function () { return $(this).val(); }).get(),
+			"wbtm_dp_place": form.find(':input[name=wbtm_dp_place]').val(),
+			"wbtm_dp_time": form.find(':input[name=wbtm_dp_time]').val(),
+			"wbtm_drop_off_point": form.find(':input[name=wbtm_drop_off_point]').val(),
+			"bus_start_route": form.find(':input[name=bus_start_route]').val(),
+			"bus_end_route": form.find(':input[name=bus_end_route]').val(),
+			"j_date": form.find(':input[name=j_date]').val(),
+			"r_date": form.find(':input[name=r_date]').val(),
+			"wbtm_form_nonce": form.find(':input[name=wbtm_form_nonce]').val(),
+			"_wp_http_referer": form.find(':input[name=_wp_http_referer]').val(),
+			"wbtm_selected_seat": form.find(':input[name=wbtm_selected_seat]').val(),
+			"wbtm_selected_seat_type": form.find(':input[name=wbtm_selected_seat_type]').val(),
+			"wbtm_selected_seat_dd": form.find(':input[name=wbtm_selected_seat_dd]').val(),
+			"wbtm_selected_seat_dd_type": form.find(':input[name=wbtm_selected_seat_dd_type]').val(),
+			"extra_service_name": extraServiceNames,
+			"extra_service_qty": extraServiceQty,
+			"cabinSeats": JSON.stringify(cabinSeats),
+			"cabinSeatTypes": JSON.stringify(cabinSeatTypes),
+		};
+
+		$.each(attendeeFormData, function (fieldName, values) {
+			requestData[fieldName] = values;
+		});
+
+		$.ajax({
+			url: woocommerce_params.ajax_url,
+			type: 'POST',
+			// data: data,
+
+			data: requestData,
+			success: function (response) {
+
+				if (response.success) {
+					$("#wbtm_seleced_start_bus").html(response.data.selected_bus);
+					$(document.body).trigger('wc_update_cart');
+					// Re-apply same-day return bus filter based on newly selected outbound bus
+					wbtm_filter_return_buses_by_outbound_time();
+				} else {
+					wbtm_set_loading_button_state(this_btn, false);
+					alert(typeof wbtm_strings !== 'undefined' ? wbtm_strings.failed_add_ticket : 'Failed to add ticket');
+				}
+			},
+			error: function () {
+				wbtm_set_loading_button_state(this_btn, false);
+			},
+			complete: function () {
+				if (burPosition === 'start_bus') {
+					if (numberOfBuses > 0) {
+						wbtm_set_loading_button_state(this_btn, false);
+						// $('#wbtm_return_container').find('#wbtm_selected_bus_notification').slideDown('fast');
+						/*$("#start_bus").fadeOut();
+						$("#wbtm_return_container").fadeIn();
+
+						// $("#wbtm_date_return_route_start").fadeOut();
+						$("#wbtm_date_return_route_return").fadeIn();*/
+
+						wtbm_active_return_bus_tab_data();
+
+					} else {
+						window.location.href = wbtm_wc_vars.checkout_url;
+					}
+				} else {
+					window.location.href = wbtm_wc_vars.checkout_url;
+				}
+			}
+		});
+
+	});
+
+	$(document).on('click', '.wbtm_full_bus_book_now', function () {
+		let this_btn = $(this);
+		let parent = this_btn.closest('.wbtm_bus_list_area');
+		let defaultHtml = this_btn.html();
+		let startDate = parent.find(':input[name=j_date]').val() || this_btn.attr('data-date') || '';
+		let returnDate = parent.find(':input[name=r_date]').val() || '';
+		let requestData = {
+			"action": "wbtm_ajax_add_to_cart",
+			"wbtm_booking_mode": "full_bus",
+			"price_val": encodeURIComponent(this_btn.attr('data-price') || 0),
+			"wbtm_post_id": this_btn.attr('data-bus-id'),
+			"wbtm_price_leg": this_btn.attr('data-price-leg') || "outbound",
+			"wbtm_start_point": this_btn.attr('data-start-point'),
+			"wbtm_start_time": this_btn.attr('data-start-time'),
+			"wbtm_bp_place": this_btn.attr('data-bp-place'),
+			"wbtm_bp_time": this_btn.attr('data-bp-time'),
+			"wbtm_dp_place": this_btn.attr('data-dp-place'),
+			"wbtm_dp_time": this_btn.attr('data-dp-time'),
+			"bus_start_route": parent.find(':input[name=bus_start_route]').val(),
+			"bus_end_route": parent.find(':input[name=bus_end_route]').val(),
+			"j_date": startDate,
+			"r_date": returnDate,
+			"wbtm_form_nonce": this_btn.attr('data-form-nonce'),
+			"wbtm_selected_seat": "",
+			"wbtm_cabin_mode_enabled": "no"
+		};
+
+		this_btn.prop('disabled', true).html(this_btn.attr('data-loading-text') || 'Loading...');
+		$.ajax({
+			url: woocommerce_params.ajax_url,
+			type: 'POST',
+			data: requestData,
+			success: function (response) {
+				if (response.success) {
+					$("#wbtm_seleced_start_bus").html(response.data.selected_bus);
+					$(document.body).trigger('wc_update_cart');
+					wbtm_filter_return_buses_by_outbound_time();
+					if (this_btn.closest('#start_bus').length && $('#return_bus .wtbm_bus_counter').length > 0) {
+						wtbm_active_return_bus_tab_data();
+					} else {
+						window.location.href = wbtm_wc_vars.checkout_url;
+					}
+				} else {
+					alert(response.data || 'Failed to add ticket');
+				}
+			},
+			error: function () {
+				alert('Failed to add ticket');
+			},
+			complete: function () {
+				this_btn.prop('disabled', false).html(defaultHtml);
+			}
+		});
+	});
+
+	$(document).on('click', '.wbtm-full-bus-tooltip-toggle', function (e) {
+		e.preventDefault();
+		e.stopPropagation();
+		let tooltip = $(this).closest('.wbtm-full-bus-tooltip');
+		let isOpen = tooltip.hasClass('is-open');
+		$('.wbtm-full-bus-tooltip.is-open').removeClass('is-open').find('.wbtm-full-bus-tooltip-toggle').attr('aria-expanded', 'false');
+		tooltip.toggleClass('is-open', !isOpen);
+		$(this).attr('aria-expanded', !isOpen ? 'true' : 'false');
+	});
+
+	$(document).on('click', function () {
+		$('.wbtm-full-bus-tooltip.is-open').removeClass('is-open').find('.wbtm-full-bus-tooltip-toggle').attr('aria-expanded', 'false');
+	});
+
+
 }(jQuery));
+

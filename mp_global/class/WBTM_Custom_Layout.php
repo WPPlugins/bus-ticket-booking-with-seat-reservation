@@ -9,31 +9,42 @@
 	if ( ! class_exists( 'WBTM_Custom_Layout' ) ) {
 		class WBTM_Custom_Layout {
 			public function __construct() {
-				add_action( 'wbtm_hidden_table', array( $this, 'hidden_table' ), 10, 2 );
-				//add_action( 'wbtm_pagination_section', array( $this, 'pagination' ), 10, 3 );
+			    add_action( 'wbtm_hidden_table', array( $this, 'hidden_table' ), 10, 2 );
+				add_action( 'wbtm_pagination_section', array( $this, 'pagination' ), 10, 3 );
 			}
 			public function hidden_table( $hook_name, $data = array() ) {
 				?>
                 <div class="wbtm_hidden_content">
                     <table>
                         <tbody class="wbtm_hidden_item">
-						<?php do_action( $hook_name, $data ); ?>
+						<?php
+                        // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.DynamicHooknameFound
+                        do_action( $hook_name, $data );
+                        ?>
                         </tbody>
                     </table>
                 </div>
 				<?php
 			}
 			public function pagination( $params, $total_item, $active_page = 0 ) {
+				// Prevent multiple executions
+				static $pagination_rendered = false;
+				if ($pagination_rendered) {
+					return; // Don't render pagination multiple times
+				}
+				$pagination_rendered = true;
+				
 				ob_start();
 				$per_page = $params['show'] > 1 ? $params['show'] : $total_item;
+				$pagination_style = isset($params['pagination-style']) ? $params['pagination-style'] : 'load_more';
 				?>
                 <input type="hidden" name="pagination_per_page" value="<?php echo esc_attr( $per_page ); ?>"/>
-                <input type="hidden" name="pagination_style" value="<?php echo esc_attr( $params['pagination-style'] ); ?>"/>
+                <input type="hidden" name="pagination_style" value="<?php echo esc_attr( $pagination_style ); ?>"/>
                 <input type="hidden" name="mp_total_item" value="<?php echo esc_attr( $total_item ); ?>"/>
 				<?php if ( $total_item > $per_page ) { ?>
-                    <div class="allCenter pagination_area" data-placeholder>
+                    <div class="allCenter pagination_area" data-pagination-style="<?php echo esc_attr( $pagination_style ); ?>" data-placeholder>
 						<?php
-							if ( $params['pagination-style'] == 'load_more' ) {
+						if ( $pagination_style == 'load_more' ) {
 								?>
                                 <button type="button" class="_mpBtn_xs_min_200 pagination_load_more" data-load-more="0">
 									<?php esc_html_e( 'Load More', 'bus-ticket-booking-with-seat-reservation' ); ?>
@@ -76,7 +87,8 @@
                     </div>
 					<?php
 				}
-				echo ob_get_clean();
+				$output = ob_get_clean();
+                echo wp_kses_post( $output );
 			}
 			/*****************************/
 			public static function switch_button( $name, $checked = '' ) {
@@ -108,7 +120,7 @@
 				?>
                 <button class="<?php echo esc_attr( $button_class . ' ' . $class ); ?>" type="button">
                     <span class="<?php echo esc_attr( $icon_class ); ?>"></span>
-                    <span class="mL_xs"><?php echo WBTM_Global_Function::esc_html( $button_text ); ?></span>
+                    <span class="mL_xs"><?php echo esc_attr( WBTM_Global_Function::esc_html( $button_text ) ); ?></span>
                 </button>
 				<?php
 			}
@@ -168,6 +180,100 @@
                 </div>
 				<?php
 			}
+
+			public static function bg_image_new( $post_id = '', $url = '' ) {
+                $thumbnail_url = $post_id > 0 ? WBTM_Global_Function::get_image_url( $post_id ) : $url;
+				$post_url  = $post_id > 0 ? get_the_permalink( $post_id ) : '';
+
+                $gallery_images = get_post_meta( $post_id, 'wbtm_gallery_images', true );
+                $gallery_image_urls = [];
+                if (!empty($gallery_images) && is_array($gallery_images)) {
+                    $gallery_image_urls = array_map(function ( $id ) {
+                        return wp_get_attachment_url( $id );
+                    }, $gallery_images );
+                }
+                // Fallback: use first gallery image as feature image if no featured image is set
+                if ( !$thumbnail_url && !empty( $gallery_image_urls ) ) {
+                    $thumbnail_url = $gallery_image_urls[0];
+                }
+                $all_image_urls = $gallery_image_urls;
+                if( $thumbnail_url ){
+                    array_push( $all_image_urls, $thumbnail_url );
+                }
+                // Remove duplicates and empty values
+                $all_image_urls = array_filter(array_unique($all_image_urls));
+                $total_images = count($all_image_urls);
+                $car_name = get_the_title( $post_id );
+                $coach_type = WBTM_Global_Function::get_post_info($post_id, 'wbtm_bus_category', '');
+				?>
+               <!-- <div class="bg_image_area" data-href="<?php /*echo esc_attr( $post_url ); */?>" data-placeholder>
+                    <div data-bg-image="<?php /*echo esc_attr( $thumbnail_url ); */?>"></div>
+                </div>-->
+
+                <div class="wbtm_gallery_image_popup_wrapper">
+                    <div class="wbtm_gallery_image_popup_overlay"></div>
+                    <div class="wbtm_gallery_image_popup_content">
+                        <div class="" style="display: block; float: right">
+                            <button class="wbtm_gallery_image_popup_close">✕</button>
+                        </div>
+                        <div class="wbtm_gallery_image_popup_container">
+                            <?php foreach ( $all_image_urls as $index => $img_url): ?>
+                                <img src="<?php echo esc_url($img_url); ?>"
+                                     class="wbtm_gallery_image_popup_item <?php echo $index === 0 ? 'active' : ''; ?>"
+                                     alt="Gallery image">
+                            <?php endforeach; ?>
+                        </div>
+                        <div class="wbtm_gallery_image_popup_prev_holder" style="display: flex; justify-content: space-between">
+                            <div class="">
+                                <button class="wbtm_gallery_image_popup_prev">←</button>
+                            </div>
+                            <div class="">
+                                <button class="wbtm_gallery_image_popup_next">→</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+
+                <div class="wbtm_car_details_images">
+                    <?php if ($total_images > 1) : ?>
+                        <!-- SLIDER MODE: Multiple images -->
+                        <div class="wbtm_gallery_slider" data-total="<?php echo esc_attr($total_images); ?>">
+                            <?php if ($coach_type) : ?>
+                                <span class="wbtm_coach_badge"><?php echo esc_html($coach_type); ?></span>
+                            <?php endif; ?>
+                            <div class="wbtm_gallery_slider_track">
+                                <?php foreach ($all_image_urls as $index => $img_url) : ?>
+                                    <div class="wbtm_gallery_slide <?php echo $index === 0 ? 'active' : ''; ?>" data-index="<?php echo esc_attr($index); ?>">
+                                        <img src="<?php echo esc_url($img_url); ?>" alt="<?php echo esc_attr($car_name); ?> Gallery Image <?php echo esc_attr($index + 1); ?>">
+                                    </div>
+                                <?php endforeach; ?>
+                            </div>
+                            <button class="wbtm_gallery_slider_arrow wbtm_gallery_slider_prev" aria-label="Previous image">
+                                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"></polyline></svg>
+                            </button>
+                            <button class="wbtm_gallery_slider_arrow wbtm_gallery_slider_next" aria-label="Next image">
+                                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"></polyline></svg>
+                            </button>
+                            <div class="wbtm_gallery_slider_dots">
+                                <?php foreach ($all_image_urls as $index => $img_url) : ?>
+                                    <button class="wbtm_gallery_slider_dot <?php echo $index === 0 ? 'active' : ''; ?>" data-index="<?php echo esc_attr($index); ?>" aria-label="Go to image <?php echo esc_attr($index + 1); ?>"></button>
+                                <?php endforeach; ?>
+                            </div>
+                            <div class="wbtm_gallery_slider_counter">
+                                <span class="wbtm_gallery_slider_current">1</span> / <span class="wbtm_gallery_slider_total"><?php echo esc_html($total_images); ?></span>
+                            </div>
+                        </div>
+                    <?php elseif ($total_images === 1) : ?>
+                        <!-- SINGLE IMAGE MODE: Only one image -->
+                        <div class="wbtm_car_details_feature_image">
+                            <img class="wbtm_car_image_details" src="<?php echo esc_attr( $thumbnail_url );?>" alt="<?php echo esc_attr( $post_id );?>">
+                        </div>
+                    <?php endif; ?>
+                </div>
+
+				<?php
+			}
 			/*****************************/
 			public static function load_more_text( $text = '', $length = 150 ) {
 				$text_length = strlen( $text );
@@ -216,13 +322,13 @@
 						?>
                         <label>
                             <select name="<?php echo esc_attr( $input_name ); ?>" data-price="<?php echo esc_attr( $price ); ?>" class="formControl">
-                                <option selected value="0"><?php echo esc_html__( 'Please select', 'bus-ticket-booking-with-seat-reservation' ) . ' ' . $text; ?></option>
+                                <option selected value="0"><?php echo esc_html__( 'Please select', 'bus-ticket-booking-with-seat-reservation' ) . ' ' . esc_html( $text ); ?></option>
 								<?php
 									$max_total = $max_qty > 0 ? $max_qty : $available_seat;
 									$min_value = max( 1, $min_qty );
 									for ( $i = $min_value; $i <= $max_total; $i ++ ) {
 										?>
-                                        <option value="<?php echo esc_html( $i ); ?>"> <?php echo esc_html( $i ) . ' ' . $text; ?> </option>
+                                        <option value="<?php echo esc_html( $i ); ?>"> <?php echo esc_html( $i ) . ' ' . esc_html( $text ); ?> </option>
 									<?php } ?>
                             </select>
                         </label>
@@ -233,8 +339,8 @@
 		}
 		new WBTM_Custom_Layout();
 	}
-	if (class_exists('Wbtm_Woocommerce_bus_Pro') &&  get_option( 'wbtm_conflict_update_pro' ) != 'completed' && ! class_exists( 'MP_Custom_Layout' ) ) {
-		class MP_Custom_Layout {
+	if (class_exists('Wbtm_Woocommerce_bus_Pro') &&  get_option( 'wbtm_conflict_update_pro' ) != 'completed' && ! class_exists( 'Wbtm__Custom_Layout' ) ) {
+		class Wbtm__Custom_Layout {
 			public function __construct() {
 				add_action('add_mp_hidden_table', array($this, 'hidden_table'), 10, 2);
 				add_action('add_mp_pagination_section', array($this, 'pagination'), 10, 3);
@@ -244,7 +350,10 @@
                 <div class="wbtm_hidden_content">
                     <table>
                         <tbody class="wbtm_hidden_item">
-						<?php do_action( $hook_name, $data ); ?>
+						<?php
+                        // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.DynamicHooknameFound
+                        do_action( $hook_name, $data );
+                        ?>
                         </tbody>
                     </table>
                 </div>
@@ -303,7 +412,9 @@
                     </div>
 					<?php
 				}
-				echo ob_get_clean();
+				$output = ob_get_clean();
+
+                echo wp_kses_post( $output );
 			}
 			/*****************************/
 			public static function switch_button( $name, $checked = '' ) {
@@ -319,7 +430,7 @@
 				?>
                 <button class="<?php echo esc_attr( $button_class . ' ' . $class ); ?>" type="button">
                     <span class="<?php echo esc_attr( $icon_class ); ?>"></span>
-                    <span class="mL_xs"><?php echo WBTM_Global_Function::esc_html( $button_text ); ?></span>
+                    <span class="mL_xs"><?php echo esc_attr( WBTM_Global_Function::esc_html( $button_text ) ); ?></span>
                 </button>
 				<?php
 			}
@@ -350,5 +461,5 @@
 				<?php
 			}
 		}
-		new MP_Custom_Layout();
+		new Wbtm__Custom_Layout();
 	}

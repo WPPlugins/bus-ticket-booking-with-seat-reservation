@@ -49,16 +49,19 @@
 				require_once WBTM_PLUGIN_DIR . '/admin/settings/WBTM_Extra_Service.php';
 				require_once WBTM_PLUGIN_DIR . '/admin/settings/WBTM_Settings_Pickup_Point.php';
 				require_once WBTM_PLUGIN_DIR . '/admin/settings/WBTM_Tax_Settings.php';
-				require_once WBTM_PLUGIN_DIR . '/admin/settings/WBTM_Translation_Settings.php'; // Add this line
+				require_once WBTM_PLUGIN_DIR . '/admin/settings/WBTM_Gallery_Image_Settings.php';
+				require_once WBTM_PLUGIN_DIR . '/admin/settings/WBTM_Translation_Settings.php';
+				require_once WBTM_PLUGIN_DIR . '/admin/settings/WBTM_Term_Condition_Setting.php';
+				require_once WBTM_PLUGIN_DIR . '/admin/settings/WTBM_Term_Condition_Add_Bus.php';
+				require_once WBTM_PLUGIN_DIR . '/admin/settings/WTBM_Features_Seating.php';
 
 				//=====================//
 				require_once WBTM_PLUGIN_DIR . '/admin/WBTM_Welcome.php';
-				require_once WBTM_PLUGIN_DIR . '/admin/WBTM_Quick_Setup.php';
+				require_once WBTM_PLUGIN_DIR . '/admin/WBTM_Bus_List.php';
 				require_once WBTM_PLUGIN_DIR . '/admin/WBTM_Status.php';
 				require_once WBTM_PLUGIN_DIR . '/admin/WBTM_Dummy_Import.php';
 				require_once WBTM_PLUGIN_DIR . '/admin/WBTM_Analytics_Dashboard.php';
 				//==================//
-				require_once WBTM_PLUGIN_DIR . '/admin/WBTM_Bus_Import.php';
 			}
 			public function add_dummy_data() {
 				new WBTM_Dummy_Import();
@@ -232,10 +235,10 @@
 						$prev_date = $date;
 						foreach ($start_routes as $start_route) {
 							$bp = $start_route['wbtm_bus_bp_stops_name'];
-							$bp_date = date('Y-m-d', strtotime($prev_date)) . ' ' . $start_route['wbtm_bus_bp_start_time'];
-							$bp_date = date('Y-m-d H:i', strtotime($bp_date));
+							$bp_date = gmdate('Y-m-d', strtotime($prev_date)) . ' ' . $start_route['wbtm_bus_bp_start_time'];
+							$bp_date = gmdate('Y-m-d H:i', strtotime($bp_date));
 							if (strtotime($bp_date) < strtotime($prev_date)) {
-								$bp_date = date('Y-m-d H:i', strtotime($bp_date . ' +1 day'));
+								$bp_date = gmdate('Y-m-d H:i', strtotime($bp_date . ' +1 day'));
 							}
 							$bp_infos[] = [
 								'bp' => $bp,
@@ -244,13 +247,13 @@
 							$prev_date = $bp_date;
 						}
 						$bp_prev_date = $bp_infos[0]['bp_time'];
-						$bp_prev_date = date('Y-m-d H:i', strtotime($bp_prev_date));
+						$bp_prev_date = gmdate('Y-m-d H:i', strtotime($bp_prev_date));
 						foreach ($end_routes as $end_route) {
 							$dp = $end_route['wbtm_bus_next_stops_name'];
-							$dp_date = date('Y-m-d', strtotime($bp_prev_date)) . ' ' . $end_route['wbtm_bus_next_end_time'];
-							$dp_date = date('Y-m-d H:i', strtotime($dp_date));
+							$dp_date = gmdate('Y-m-d', strtotime($bp_prev_date)) . ' ' . $end_route['wbtm_bus_next_end_time'];
+							$dp_date = gmdate('Y-m-d H:i', strtotime($dp_date));
 							if (strtotime($dp_date) < strtotime($bp_prev_date)) {
-								$dp_date = date('Y-m-d H:i', strtotime($dp_date . ' +1 day'));
+								$dp_date = gmdate('Y-m-d H:i', strtotime($dp_date . ' +1 day'));
 							}
 							$dp_infos[] = [
 								'dp' => $dp,
@@ -287,7 +290,7 @@
 						}
 						usort($full_route_infos, "WBTM_Global_Function::sort_date_array");
 						foreach ($full_route_infos as $key => $route) {
-							$full_route_infos[$key]['time'] = date('H:i', strtotime($route['time']));
+							$full_route_infos[$key]['time'] = gmdate('H:i', strtotime($route['time']));
 						}
 					}
 					$count_route = sizeof($full_route_infos);
@@ -311,6 +314,7 @@
 						$all_price_info = [];
 						if (sizeof($full_route_infos) > 0) {
 							$price_infos = WBTM_Global_Function::get_post_info($post_id, 'wbtm_bus_prices', []);
+							$ticket_types = WBTM_Functions::get_ticket_types($post_id);
 							foreach ($full_route_infos as $key => $full_route_info) {
 								if ($full_route_info['type'] == 'bp' || $full_route_info['type'] == 'both') {
 									$bp = $full_route_info['place'];
@@ -319,29 +323,37 @@
 										foreach ($next_infos as $next_info) {
 											if ($next_info['type'] == 'dp' || $next_info['type'] == 'both') {
 												$dp = $next_info['place'];
-												$adult_price = '';
-												$child_price = '';
-												$infant_price = '';
+												$ticket_prices = [];
 												if (sizeof($price_infos) > 0) {
 													foreach ($price_infos as $price_info) {
+														$row_leg = isset($price_info['wbtm_price_leg']) ? $price_info['wbtm_price_leg'] : 'outbound';
+														if ($row_leg === 'return') {
+															continue;
+														}
 														if (strtolower($price_info['wbtm_bus_bp_price_stop']) == strtolower($bp) && strtolower($price_info['wbtm_bus_dp_price_stop']) == strtolower($dp)) {
-															$adult_price = array_key_exists('wbtm_bus_price', $price_info) && $price_info['wbtm_bus_price'] ? (float)$price_info['wbtm_bus_price'] : '';
-															$child_price = array_key_exists('wbtm_bus_child_price', $price_info) && $price_info['wbtm_bus_child_price'] ? (float)$price_info['wbtm_bus_child_price'] : '';
-															$infant_price = array_key_exists('wbtm_bus_infant_price', $price_info) && $price_info['wbtm_bus_infant_price'] ? (float)$price_info['wbtm_bus_infant_price'] : '';
+															foreach ($ticket_types as $ticket_type) {
+																$ticket_prices[$ticket_type['id']] = WBTM_Functions::get_ticket_price_by_type($price_info, $ticket_type['id']);
+															}
 														}
 													}
 												}
-												$all_price_info[] = [
+												$legacy_prices = WBTM_Functions::get_legacy_price_fields($ticket_prices);
+												$all_price_info[] = array_merge([
 													'wbtm_bus_bp_price_stop' => $bp,
 													'wbtm_bus_dp_price_stop' => $dp,
-													'wbtm_bus_price' => $adult_price,
-													'wbtm_bus_child_price' => $child_price,
-													'wbtm_bus_infant_price' => $infant_price,
-												];
+													'wbtm_ticket_prices' => $ticket_prices,
+													'wbtm_price_leg' => 'outbound',
+												], $legacy_prices);
 											}
 										}
 									}
 								}
+							}
+						}
+						$existing_for_return = isset($price_infos) ? $price_infos : WBTM_Global_Function::get_post_info($post_id, 'wbtm_bus_prices', []);
+						foreach ($existing_for_return as $keep_row) {
+							if (isset($keep_row['wbtm_price_leg']) && $keep_row['wbtm_price_leg'] === 'return') {
+								$all_price_info[] = $keep_row;
 							}
 						}
 						//$route_direction = array_unique($route_direction);

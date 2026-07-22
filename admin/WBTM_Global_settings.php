@@ -17,13 +17,14 @@
 				add_filter( 'wbtm_settings_sec_reg', array( $this, 'settings_sec_reg' ) );
 				add_filter( 'wbtm_settings_sec_fields', array( $this, 'settings_sec_fields' ) );
 				add_filter( 'wbtm_settings_sec_reg', array( $this, 'global_sec_reg' ), 90 );
-				add_action( 'wsa_form_bottom_wbtm_license_settings', [ $this, 'license_settings' ], 5 );
+				add_action( 'wbtm_wsa_form_bottom_wbtm_license_settings', [ $this, 'license_settings' ] );
 				add_action( 'wbtm_basic_license_list', [ $this, 'licence_area' ] );
 			}
 
 			public function global_settings_menu() {
 				$cpt = WBTM_Functions::get_cpt();
 				add_submenu_page( 'edit.php?post_type=' . $cpt, esc_html__( ' Settings', 'bus-ticket-booking-with-seat-reservation' ), esc_html__( ' Settings', 'bus-ticket-booking-with-seat-reservation' ), 'manage_options', 'wbtm_settings_page', array( $this, 'settings_page' ) );
+				add_submenu_page( 'edit.php?post_type=' . $cpt, esc_html__( ' Term And Condition', 'bus-ticket-booking-with-seat-reservation' ), esc_html__( ' Term And Condition', 'bus-ticket-booking-with-seat-reservation' ), 'manage_options', 'wbtm_term_and_condition_page', array( $this, 'wbtm_term_and_condition' ) );
 			}
 
 			public function settings_page() {
@@ -43,8 +44,35 @@
                 </div>
 				<?php
 			}
+			public function wbtm_term_and_condition() {
+				?>
+                <div class="wbtm_style wbtm_global_settings">
+                    <div class="mpPanel">
+                        <div class="mpPanelHeader"><?php esc_html_e( ' Term And Condition', 'bus-ticket-booking-with-seat-reservation' ); ?></div>
+                        <div class="mpPanelBody mp_zero">
+                            <?php
+                            WBTM_Term_Condition_Setting::term_and_condition_display();
+                            ?>
+                        </div>
+                    </div>
+                </div>
+				<?php
+			}
 
 			public function admin_init() {
+				// Only register settings sections/fields on WBTM settings pages to avoid
+				// unnecessary DB writes (add_option / register_setting) on every admin page load.
+				// phpcs:ignore WordPress.Security.NonceVerification.Recommended
+				$page = isset( $_GET['page'] ) ? sanitize_text_field( wp_unslash( $_GET['page'] ) ) : '';
+				// phpcs:ignore WordPress.Security.NonceVerification.Recommended
+				$post_type = isset( $_GET['post_type'] ) ? sanitize_text_field( wp_unslash( $_GET['post_type'] ) ) : '';
+				// phpcs:ignore WordPress.Security.NonceVerification.Missing
+				$option_page = isset( $_POST['option_page'] ) ? sanitize_text_field( wp_unslash( $_POST['option_page'] ) ) : '';
+				
+				$is_wbtm_page = ( $post_type === 'wbtm_bus' || strpos( $page, 'wbtm_' ) === 0 || strpos( $option_page, 'wbtm_' ) === 0 );
+				if ( ! $is_wbtm_page ) {
+					return;
+				}
 				$this->settings_api->set_sections( $this->get_settings_sections() );
 				$this->settings_api->set_fields( $this->get_settings_fields() );
 				$this->settings_api->admin_init();
@@ -89,10 +117,6 @@
 						'title' => esc_html__( 'Style Settings', 'bus-ticket-booking-with-seat-reservation' )
 					),
 					array(
-						'id'    => 'wbtm_custom_css',
-						'title' => esc_html__( 'Custom CSS', 'bus-ticket-booking-with-seat-reservation' )
-					),
-					array(
 						'id'    => 'wbtm_license_settings',
 						'title' => esc_html__( 'Mage-People License', 'bus-ticket-booking-with-seat-reservation' )
 					)
@@ -105,7 +129,7 @@
 				$label           = WBTM_Functions::get_name();
 				$current_date    = current_time( 'Y-m-d' );
 				$settings_fields = array(
-					'wbtm_general_settings' => apply_filters( 'filter_wbtm_general_settings', array(
+					'wbtm_general_settings' => apply_filters( 'wbtm_filter_general_settings', array(
 						array(
 							'name'    => 'set_book_status',
 							'label'   => esc_html__( 'Seat Booked Status', 'bus-ticket-booking-with-seat-reservation' ),
@@ -141,9 +165,9 @@
 						array(
 							'name'    => 'icon',
 							'label'   => $label . ' ' . esc_html__( 'Icon', 'bus-ticket-booking-with-seat-reservation' ),
-							'desc'    => esc_html__( 'If you want to change the  icon in the dashboard menu, you can change it from here, and the Dashboard icon only supports the Dashicons, So please go to ', 'bus-ticket-booking-with-seat-reservation' ) . '<a href=https://developer.wordpress.org/resource/dashicons/#calendar-alt target=_blank>' . esc_html__( 'Dashicons Library.', 'bus-ticket-booking-with-seat-reservation' ) . '</a>' . esc_html__( 'and copy your icon code and paste it here.', 'bus-ticket-booking-with-seat-reservation' ),
-							'type'    => 'text',
-							'default' => ''
+							'desc'    => esc_html__( 'If you want to change the icon in the dashboard menu, you can change it from here. Select a FontAwesome icon or enter a Dashicons class. Go to ', 'bus-ticket-booking-with-seat-reservation' ) . '<a href=https://developer.wordpress.org/resource/dashicons/#calendar-alt target=_blank>' . esc_html__( 'Dashicons Library', 'bus-ticket-booking-with-seat-reservation' ) . '</a>' . esc_html__( ' and copy your icon code and paste it here.', 'bus-ticket-booking-with-seat-reservation' ),
+							'type'    => 'icon',
+							'default' => 'fas fa-bus'
 						),
 						array(
 							'name'    => 'bus_return_show',
@@ -193,6 +217,17 @@
 							)
 						),
 						array(
+							'name'    => 'show_hide_bus_details_tabs',
+							'label'   => esc_html__( 'Show/hide bus details tabs', 'bus-ticket-booking-with-seat-reservation' ),
+							'desc'    => esc_html__( 'Show or hide the Bus Details / Boarding-Dropping Points tabs in the search result list.', 'bus-ticket-booking-with-seat-reservation' ),
+							'type'    => 'select',
+							'default' => 'show',
+							'options' => array(
+								'show' => esc_html__( 'Show', 'bus-ticket-booking-with-seat-reservation' ),
+								'hide' => esc_html__( 'Hide', 'bus-ticket-booking-with-seat-reservation' )
+							)
+						),
+						array(
 							'name'    => 'active_redirect_page',
 							'label'   => esc_html__( 'Active Redirect page', 'bus-ticket-booking-with-seat-reservation' ),
 							'desc'    => esc_html__( 'If you want to Active Redirect page,please select on', 'bus-ticket-booking-with-seat-reservation' ),
@@ -222,6 +257,17 @@
 							)
 						),
 						array(
+							'name'    => 'auto_complete_paid_orders',
+							'label'   => esc_html__( 'Auto Complete Paid Orders', 'bus-ticket-booking-with-seat-reservation' ),
+							'desc'    => esc_html__( 'Automatically mark WooCommerce orders as Completed when a successful payment is received (fixes stuck Pending/Processing orders).', 'bus-ticket-booking-with-seat-reservation' ),
+							'type'    => 'select',
+							'default' => 'off',
+							'options' => array(
+								'on'  => esc_html__( 'ON', 'bus-ticket-booking-with-seat-reservation' ),
+								'off' => esc_html__( 'OFF', 'bus-ticket-booking-with-seat-reservation' )
+							)
+						),
+						array(
 							'name'    => 'checkout_redirect_after_booking',
 							'label'   => esc_html__( 'Redirect to checkout after booking', 'bus-ticket-booking-with-seat-reservation' ),
 							'desc'    => esc_html__( 'If you want to redirect users directly to checkout after booking instead of showing the cart notice, select ON', 'bus-ticket-booking-with-seat-reservation' ),
@@ -232,8 +278,38 @@
 								'off' => esc_html__( 'OFF', 'bus-ticket-booking-with-seat-reservation' )
 							)
 						),
+						array(
+							'name'    => 'cart_empty_after_search',
+							'label'   => esc_html__( 'Empty cart after new search', 'bus-ticket-booking-with-seat-reservation' ),
+                            'desc'  => esc_html__( 'Enable this option to automatically clear the cart whenever a user performs a new search, ensuring only the latest selection is added.', 'bus-ticket-booking-with-seat-reservation' ),
+							'type'    => 'select',
+							'default' => 'off',
+							'options' => array(
+								'on'  => esc_html__( 'ON', 'bus-ticket-booking-with-seat-reservation' ),
+								'off' => esc_html__( 'OFF', 'bus-ticket-booking-with-seat-reservation' )
+							)
+						),
+						array(
+							'name'    => 'bus_search_list_direction_icon',
+							'label'   => esc_html__( 'Bus search list direction icon', 'bus-ticket-booking-with-seat-reservation' ),
+                            'desc'  => esc_html__( 'Select a FontAwesome icon or upload an image to display as the direction icon in the bus search list.', 'bus-ticket-booking-with-seat-reservation' ),
+							'type'    => 'icon_image',
+							'default' => 'fas fa-bus',
+						),
+                        array(
+                            'name'    => 'next_date_showing_search',
+                            'label'   => esc_html__( 'Show next Date In Search Result', 'bus-ticket-booking-with-seat-reservation' ),
+                            'desc'    => esc_html__( 'If you want to show next date in search result, please select Yes.', 'bus-ticket-booking-with-seat-reservation' ),
+                            'type'    => 'select',
+                            'default' => 'no',
+                            'options' => array(
+                                'yes' => esc_html__( 'Yes', 'bus-ticket-booking-with-seat-reservation' ),
+                                'no'  => esc_html__( 'No', 'bus-ticket-booking-with-seat-reservation' )
+                            )
+                        ),
+						
 					) ),
-					'wbtm_global_settings'  => apply_filters( 'filter_wbtm_global_settings', array(
+					'wbtm_global_settings'  => apply_filters( 'wbtm_filter_global_settings', array(
 						array(
 							'name'    => 'disable_block_editor',
 							'label'   => esc_html__( 'Disable Block/Gutenberg Editor', 'bus-ticket-booking-with-seat-reservation' ),
@@ -384,7 +460,7 @@
 							)
 						)
 					),
-					'wbtm_style_settings'   => apply_filters( 'filter_wbtm_style_settings', array(
+					'wbtm_style_settings'   => apply_filters( 'wbtm_filter_style_settings', array(
 						array(
 							'name'    => 'theme_color',
 							'label'   => esc_html__( 'Theme Color', 'bus-ticket-booking-with-seat-reservation' ),
@@ -498,14 +574,6 @@
 							'default' => '#FAFCFE'
 						),
 					) ),
-					'wbtm_custom_css'       => apply_filters( 'filter_wbtm_custom_css', array(
-						array(
-							'name'  => 'custom_css',
-							'label' => esc_html__( 'Custom CSS', 'bus-ticket-booking-with-seat-reservation' ),
-							'desc'  => esc_html__( 'Write Your Custom CSS Code Here', 'bus-ticket-booking-with-seat-reservation' ),
-							'type'  => 'textarea',
-						)
-					) )
 				);
 
 				return array_merge( $default_fields, $settings_fields );

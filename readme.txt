@@ -1,12 +1,10 @@
-=== Bus Ticket Booking with Seat Reservation – WpBusTicketly | WordPress plugin ===
+=== Bus Ticket Booking with Seat Reservation ===
 Contributors: magepeopleteam, aamahin , hamidxazad
 Tags: bus ticket booking with seat reservation,bus ticket booking for wordpress, woocommerce seat reservation for wordpress woocommerce
 Requires at least: 4.5
-Stable tag: trunk
-Tested up to: 6.7.1
+Stable tag: 5.7.2
+Tested up to: 6.9
 Requires PHP: 7.0
-WC requires at least: 3.0
-WC tested up to: 6.8.3
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 
@@ -57,6 +55,9 @@ Experience efficient booking management with our unique plugin. Website owners e
 * **Dynamic Intermediate Route Allocation**
 Leverage our unique feature for fluid transitions. Seats become instantly available for the next customer upon drop-off or arrival, ensuring an efficient booking process.
 
+* **Cabin Booking Fucntionalities for train**
+You can add cabin for each train and sell cabin based seat selling also for train.
+
 
 * **Automated Email Notifications**
 Sends a notification to users' email when the seat is successful bookings, offering to book confirmations and e-tickets in the Pro Version. Website owners also receive notifications for new bookings and cancellations, ensuring everyone stays informed seamlessly.
@@ -76,6 +77,10 @@ Personalize your website with our plugin's array of customization options. Users
 
 * **Optimize Across Devices**
 Experience smooth functionality on multiple devices and screen sizes with our plugin's responsiveness. Quickly make bookings and select seats from desktops, tablets, or mobile devices for an optimized user experience.
+
+
+## LET'S SEE HOW IT WORKS
+https://www.youtube.com/watch?v=h49fbtDIldI
 
 
 
@@ -171,8 +176,6 @@ Attendee information form, passenger booking from the dashboard, customized emai
 = Do you offer customization =
 Yes, We like to hear from our customers If you want to add any customization or if you need any new features. you can send us email: support@mage-people.com. our team will check and get back to you.
 
-= Where do I report security bugs found in this plugin? =
-Please report security bugs found in the source code of the Bus Ticket Booking with Seat Reservation plugin through the [Patchstack Vulnerability Disclosure Program](https://patchstack.com/database/vdp/9e5fbb3b-8ac1-4fa1-bb46-cbb8bc29b9b3). The Patchstack team will assist you with verification, CVE assignment, and notify the developers of this plugin.
 
 
 == Changelog ==
@@ -332,3 +335,60 @@ Made compatiable with some of the major caching plugin
 
 = 5.5.3 =
 Translation Issue fixed
+
+
+= 5.5.6 =
+Cabin booking functionality added
+Bus default available seat selection added
+Seat number rotation stopped
+
+= 5.7.2 =
+*Release Date - 11 Jun 2026*
+
+**Return Bus on Single Bus Page**
+* Added return date picker on single bus details page when same-bus return is enabled
+* Added "Departure Bus" and "Return Bus" tabs in search results on single bus page
+* Return bus tab shows the same bus for the return trip with same-day time filtering
+* Previously return functionality was only available on the global search page
+
+**Admin - New Bus List Design**
+* Introduced modern responsive admin screen for bus fleet with grid/table views
+* New "New Bus List Design" setting (Enable/Disable) in General settings
+* Stat cards showing Total / Published / AC Coach / Non AC Coach counts
+* Card grid and table views with bus details, featured image, author and status
+* Edit, Trash, Restore and Delete actions with nonce protection
+* Trash management within the same styled layout
+* Live search by title and coach number with client-side pagination
+* Grid/list toggle persisted across sessions
+
+**Admin - Bus List UX Upgrades**
+* Table view now shows bus featured image thumbnail in Name column
+* Name column shows route details (start/end points with stop count)
+* Journey date info: schedule range for Repeated mode, first date + count for Particular mode
+* Return route displayed when same-bus return is enabled with "Return" tag
+* Action buttons converted to icon buttons (view/edit/trash) with accessible labels
+
+**Admin - Return Timetable Warning**
+* Added highlighted warning box in return route settings reminding to rearrange return timetable
+* Auto-generated reverse stops keep outbound clock times and need adjusting before saving
+
+**Frontend - Sold-Out Date Picker**
+* Journey and return date pickers now show sold-out dates as unselectable
+* Sold-out dates marked with red "Sold Out" style and legend
+* Works for both single bus and general search date pickers
+
+**Frontend - View Button**
+* Added "View on frontend" action in bus list to open bus permalink in new tab
+* Shown alongside Edit/Delete on card hover and in table view
+
+**Bug Fixes**
+* Fixed return-bus Details/Stops/Features popup not opening after outbound selection
+* Fixed duplicate ID issue causing popup to target wrong container
+* Fixed "Seal Plan" typo to "Seat Plan" in classic bus list column
+
+**Admin - Documents Tab**
+* Replaced video-only tutorials with searchable documentation system
+* New "Documents" tab with 24 sub-tabs organized by bus settings
+* 10 Free Plugin docs and 12 PRO Addon docs with visual distinction
+* Shortcode reference table updated with PRO shortcodes
+

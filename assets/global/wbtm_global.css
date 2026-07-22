@@ -1,11 +1,37 @@
 /********************************************************************************************************************/
 @media only screen and (min-width: 10px) {
-  div.wbtm_container {    width: 100%;    max-width: 1200px;    margin: var(--wbtm_dmp) auto;  }
+  /* Break out of WordPress block theme narrow content width (e.g. Twenty Twenty-Five contentSize: 645px).
+     Falls back to width:100% / margin:0 on classic themes that don't define these variables. */
+  div.wbtm_container {
+    width: var(--wp--style--global--wide-size, 100%);
+    max-width: var(--wp--style--global--wide-size, 1200px);
+    margin-top: var(--wbtm_dmp);
+    margin-bottom: var(--wbtm_dmp);
+    margin-left: calc((var(--wp--style--global--content-size, 100%) - var(--wp--style--global--wide-size, 100%)) / 2);
+    margin-right: auto;
+  }
+}
+/* Single bus page: wbtm_container sits directly inside <body> (not inside TT5's
+   constrained 645px content wrapper), so the negative margin-left breakout calc
+   produces -347.5px and shifts content far left.  Reset to auto centering. */
+body.single-wbtm_bus div.wbtm_container {
+  margin-left: auto !important;
+  margin-right: auto !important;
+}
+/* On mobile collapse the breakout — full width, no negative margin */
+@media only screen and (max-width: 768px) {
+  div.wbtm_container {
+    width: 100% !important;
+    max-width: 100% !important;
+    margin-left: 0 !important;
+    margin-right: 0 !important;
+    box-sizing: border-box;
+  }
 }
 /********************************************************************************************************************/
 @media only screen and (min-width: 10px) {
   div.wbtm_search_area button,
-  div.wbtm_search_area input.formControl {    height: 44px;  }
+  div.wbtm_search_area input.formControl {    height: 44px; border: 1px solid #7d7979; }
 }
 /********************************************************************************************************************/
 @media only screen and (min-width: 10px) {
@@ -13,7 +39,7 @@
   div.wbtm_bus_list_area table th,
   div.wbtm_bus_list_area table td {    border: none;    vertical-align: middle;    font-size: var(--wbtm_fs_label); text-align:left; text-transform: none;  }
   h5.wbtm_sub_total.col_6.paddingLeft_xs{text-align:right;}
-  div.wbtm_bus_list_area table thead th {    background-color: var(--wbtm_color_light);    text-transform: capitalize;  }
+  div.wbtm_bus_list_area table thead th {    background-color: var(--wbtm_color_light);    text-transform: capitalize;  font-weight: normal;}
   div.wbtm_bus_list_area table tbody {    background-color: var(--wbtm_color_theme_alter);  }
   div.wbtm_bus_list_area table tbody tr.bus_item_row td {    border-top: 1px solid var(--wbtm_color_theme);  }
   div.wbtm_selected_seat_details table {    border: 1px solid var(--wbtm_color_border);  }
@@ -30,8 +56,49 @@
   /**********************/
   div.wbtm_form_submit_area,
   div.wbtm_ex_service_area {    display: none;  }
+  .wbtm_loading_button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    white-space: nowrap;
+    line-height: 1;
+  }
+  .wbtm_loading_button.wbtm_is_loading {
+    cursor: wait;
+    opacity: 0.85;
+    pointer-events: none;
+  }
+  .wbtm_loading_button .wbtm_loading_button_text {
+    display: inline-block;
+    white-space: nowrap;
+  }
   /**********************/
   img.driver_img {    max-width: 45px !important;  }
+
+  .wbtm-bus-notification{
+    background-color: #d4f7d4; /* light green */
+    color: #000; /* black text for contrast */
+    padding: 15px 25px;
+    border-radius: 8px;
+    text-align: center;
+    font-size: 16px;
+    font-weight: 500;
+    margin: 20px auto;
+    width: fit-content;
+    box-shadow: 0 2px 6px rgba(0,0,0,0.1);
+  }
+
+  .wbtm-bus-notification a.cart-link {
+    color: #007c00;
+    font-weight: bold;
+    text-decoration: underline;
+    margin-left: 5px;
+  }
+
+  .wbtm-bus-notification a.cart-link:hover {
+    color: #005500;
+  }
 }
 /********************************************************************************************************************/
 @media only screen and (min-width: 10px) {

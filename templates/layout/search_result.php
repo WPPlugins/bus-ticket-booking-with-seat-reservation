@@ -6,59 +6,92 @@
 if (!defined('ABSPATH')) {
     die;
 } // Cannot access pages directly.
+// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound
 $search_info = $search_info ?? [];
+// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound
 $start_route = $start_route ?? '';
+// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound
 $end_route = $end_route ?? '';
+// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound
 $post_id = $post_id ?? '';
+// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound
 $date = $date ?? '';
+// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound
 $journey_type = $journey_type ?? '';
+// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound
 $btn_show = $btn_show ?? '';
+// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound
 $left_filter_show = $left_filter_show ?? '';
 
+// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound
 $label = WBTM_Functions::get_name();
+// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound
 $bus_ids = $post_id > 0 ? [$post_id] : WBTM_Query::get_bus_id($start_route, $end_route);
 //echo '<pre>';	print_r($search_info);	echo '</pre>';
 if (sizeof($bus_ids) > 0) {
+   
     $bus_count = 0;
 
     // Collect all bus info first
+   
     $bus_data = [];
-
+// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound
     $bus_titles = [];
+   
     $bus_types = [];
+   
     $all_boarding_routes = [];
+   
+    $wbtm_price_leg = ( $journey_type === 'return_journey' ) ? 'return' : 'outbound';
     foreach ($bus_ids as $bus_id) {
-        $all_info = WBTM_Functions::get_bus_all_info($bus_id, $date, $start_route, $end_route);
+        $wbtm_price_leg = WBTM_Functions::resolve_price_leg_for_od_pair(
+            $bus_id,
+            $start_route,
+            $end_route,
+            ( $journey_type === 'return_journey' ) ? 'return' : 'outbound'
+        );
+       
+        $all_info = WBTM_Functions::get_bus_all_info($bus_id, $date, $start_route, $end_route, $wbtm_price_leg);
         if (sizeof($all_info) > 0) {
+           
             $bus_data[] = [
                 'bus_id'   => $bus_id,
                 'all_info' => $all_info,
+                'price_leg' => $wbtm_price_leg,
             ];
+           
             $bus_titles[] = get_the_title($bus_id);
             
-            // Use the synchronize_bus_type function to ensure bus type is consistent
+           
             $bus_type = WBTM_Functions::synchronize_bus_type($bus_id);
+           
             $bus_types[] = $bus_type;
             
-            // Log bus types for debugging
-           // error_log('Bus ID: ' . $bus_id . ' - Title: ' . get_the_title($bus_id) . ' - Bus Type: ' . $bus_type . ' - Date: ' . $date);
-            
+           
             $get_boarding_routes = WBTM_Functions::get_bus_route( $bus_id );
+           
             foreach ( $get_boarding_routes as $route ){
                 if( !empty( $route ) ){
+                   
                     $all_boarding_routes[] = $route;
                 }
             }
         }
 
     }
+
+   
     $all_boarding_routes = array_unique( $all_boarding_routes );
 
     if( $journey_type === 'start_journey' ){
+       
         $wbtm_bus_search = 'wbtm_bus_search_journey_start';
+       
         $filter_by_box = 'filter-checkbox';
     }else{
+       
         $wbtm_bus_search = 'wbtm_bus_search_journey_return';
+       
         $filter_by_box = 'return_filter-checkbox';
     }
 
@@ -66,24 +99,36 @@ if (sizeof($bus_ids) > 0) {
 <div class="wbtm_search_result_holder">
     <?php
     if( !empty($left_filter_show['left_filter_input']) && $left_filter_show['left_filter_input'] === 'on' && $left_filter_show['left_filter_input'] && count( $bus_titles ) > 0 ){
+       
      $width = 'calc( 100% - 180px )'
     ?>
     <div class="wbtm_bus_left_filter_holder">
       <?php
-        echo WBTM_Functions::wbtm_left_filter_disppaly( $bus_types, $bus_titles, $all_boarding_routes, $filter_by_box, $left_filter_show );
+        echo wp_kses_post( WBTM_Functions::wbtm_left_filter_disppaly( $bus_types, $bus_titles, $all_boarding_routes, $filter_by_box, $left_filter_show ) );
       ?>
     </div>
     <?php  }else{
+       
         $width = '100%';
     }?>
-    <div class="wbtm_bus_list_area" style="width: <?php echo $width?>">
+
+    <div id="wbtm-bus-popup" class="wbtm-bus-popup">
+        <div class="wbtm-bus-popup-inner">
+            <span class="wbtm-popup-close">&times;</span>
+            <div class="wbtm-popup-content">
+                <!-- AJAX content loads here -->
+            </div>
+        </div>
+    </div>
+    <div class="wbtm_bus_list_area" style="width: <?php echo esc_html( $width )?>">
         <input type="hidden" name="bus_start_route" value="<?php echo esc_attr(array_key_exists('bus_start_route', $search_info) ? $search_info['bus_start_route'] : ''); ?>" />
         <input type="hidden" name="bus_end_route" value="<?php echo esc_attr(array_key_exists('bus_end_route', $search_info) ? $search_info['bus_end_route'] : ''); ?>" />
         <input type="hidden" name="j_date" value="<?php echo esc_attr(array_key_exists('j_date', $search_info) ? $search_info['j_date'] : ''); ?>" />
         <input type="hidden" name="r_date" value="<?php echo esc_attr(array_key_exists('r_date', $search_info) ? $search_info['r_date'] : ''); ?>" />
         <input type="hidden" name="wbtm_start_route" value="<?php echo esc_attr($start_route); ?>" />
         <input type="hidden" name="wbtm_end_route" value="<?php echo esc_attr($end_route); ?>" />
-        <input type="hidden" name="wbtm_date" value="<?php echo esc_attr(date('Y-m-d', strtotime($date))); ?>" />
+        <input type="hidden" name="wbtm_price_leg" value="<?php echo esc_attr( $wbtm_price_leg ); ?>" />
+        <input type="hidden" name="wbtm_date" value="<?php echo esc_attr(gmdate('Y-m-d', strtotime($date))); ?>" />
 
         <?php
 
@@ -93,105 +138,144 @@ if (sizeof($bus_ids) > 0) {
             return strtotime($a['all_info']['bp_time']) - strtotime($b['all_info']['bp_time']);
         });
 
+       
         foreach ($bus_data as $key => $bus) {
             $bus_id = $bus['bus_id'];
+            $popup_tabs = WBTM_Functions::single_bus_details_tabs_filtered($bus_id);
             $all_info = $bus['all_info'];
+            $wbtm_price_leg = array_key_exists('price_leg', $bus) ? $bus['price_leg'] : $wbtm_price_leg;
             $bus_count++;
             $price = $all_info['price'];
-
-            // Check if next_day exists and set a default value if not
             $next_day = isset($all_info['next_day']) ? $all_info['next_day'] : '0'; // Default to '0' if not set
             $bp_time = $all_info['bp_time'];
             $dp_time = $all_info['dp_time'];
-
             // Adjust dp_time if next_day is '1'
             if ($next_day == '1') {
                 $dp_timestamp += 24 * 60 * 60; // Add 24 hours in seconds
             }
 
             $bus_boarding_routes = WBTM_Functions::get_bus_route( $bus_id );
-
+            
             $bp_timestamp = strtotime($bp_time);
+           
             $dp_timestamp = strtotime($dp_time);
+           
             $duration_seconds = $dp_timestamp - $bp_timestamp;
-
+           
             $duration_hours = floor($duration_seconds / 3600);
+           
             $duration_minutes = floor(($duration_seconds % 3600) / 60);
-            $duration_formatted = sprintf(
+            /*$duration_formatted = sprintf(
                 _x('%d H %d M', 'Duration format (hours and minutes)', 'bus-ticket-booking-with-seat-reservation'),
+                $duration_hours,
+                $duration_minutes
+            );*/
+           
+            $duration_formatted = sprintf(
+                /* translators: 1: hours, 2: minutes. You can change H and M to your locale's abbreviations. */
+                __('%1$d H %2$d M', 'bus-ticket-booking-with-seat-reservation'),
                 $duration_hours,
                 $duration_minutes
             );
             ?>
 
-            <div class="wbtm-bus-list  <?php echo $wbtm_bus_search; echo esc_attr(WBTM_Global_Function::check_product_in_cart($bus_id) ? 'in_cart' : ''); ?>" id="wbtm_bust_list">
+            <div class="wbtm-bus-list wtbm_bus_counter <?php echo esc_attr( $wbtm_bus_search ); echo esc_attr(WBTM_Global_Function::check_product_in_cart($bus_id) ? 'in_cart' : ''); ?>" id="wbtm_bust_list" data-bus-id="<?php echo esc_attr( $bus_id ); ?>" data-same-bus-return="<?php echo WBTM_Functions::is_same_bus_return_enabled( $bus_id ) ? '1' : '0'; ?>" data-bp-time="<?php echo esc_attr($all_info['bp_time']); ?>">
                 <input type="hidden" name="wbtm_bus_name" value="<?php echo esc_attr( get_the_title( $bus_id ) ); ?>" />
                 <?php 
-                // Get the bus type directly
+               
                 $bus_type = WBTM_Functions::synchronize_bus_type($bus_id);
                 ?>
                 <input type="hidden" name="wbtm_bus_type" value="<?php echo esc_attr($bus_type); ?>" />
                 <?php if( is_array( $bus_boarding_routes ) && count( $bus_boarding_routes ) > 0 ){
+                   
                     foreach ( $bus_boarding_routes as $boarding_route ){
                     ?>
                 <input type="hidden" name="wbtm_bus_start_route" value="<?php echo esc_attr($boarding_route); ?>" />
                 <?php } }?>
 
                 <div class="wbtm-bus-image ">
-                    <?php WBTM_Custom_Layout::bg_image($bus_id); ?>
+                    <?php WBTM_Functions::logo_thumbnail_display($bus_id); ?>
                 </div>
-                <div class="wbtm-bus-name">
-                    <h5 class="_textTheme" data-href="<?php echo esc_attr(get_the_permalink($bus_id)); ?>"><?php echo get_the_title($bus_id); ?></h5>
-                    <p><?php echo esc_html(WBTM_Global_Function::get_post_info($bus_id, 'wbtm_bus_no')); ?></p>
-                </div>
-                <div class="wbtm-bus-route">
-                    <h6>
-                        <i class="fas fa-dot-circle"></i>
-                        <span class="route"><?php echo esc_html($all_info['bp']) ?></span>
-                        <?php if($all_info['bp_time']): ?>
-                            <span class="time">(<?php echo esc_html(WBTM_Global_Function::date_format($all_info['bp_time'],'time')); ?>)</span>
-                        <?php endif; ?>
-                    </h6>
-                    <h6>
-                        <i class="fas fa-map-marker-alt"></i>
-                        <span class="route"><?php echo esc_html($all_info['dp']) ?></span>
-                        <?php if($all_info['bp_time']): ?>
-                            <span class="time">(<?php echo esc_html(WBTM_Global_Function::date_format($all_info['dp_time'],'time')); ?>)</span>
-                        <?php endif; ?>
-                    </h6>
-                    <h6>
-                        <i class="far fa-clock"></i><?php echo WBTM_Translations::duration_text(); ?><?php echo esc_html($duration_formatted); ?>
-                    </h6>
-                </div>
-                <div class="wbtm-seat-info">
-                        <?php 
-                        $bus_type = WBTM_Functions::synchronize_bus_type($bus_id);
-                        ?>
-                        <span class="<?php echo esc_attr($bus_type=='AC')?'ac':'none-ac'; ?>"><?php echo esc_attr($bus_type); ?></span>
+                <div class="wbtm_bus_info_details_holder">
+                    <div class="wbtm_bus_info_holder">
+                        <div class="wbtm-bus-name">
+                            <h5 class="_textTheme" data-href="<?php echo esc_attr(get_the_permalink($bus_id)); ?>"><?php echo esc_html( get_the_title( $bus_id ) ); ?></h5>
+                            <p><?php echo esc_html(WBTM_Global_Function::get_post_info($bus_id, 'wbtm_bus_no')); ?></p>
+                            <?php
+                                $bus_type = WBTM_Functions::synchronize_bus_type($bus_id);
+                            ?>
+                            <span class="<?php echo esc_attr($bus_type=='AC')?'ac':'none-ac'; ?>">
+                                <i class="mi <?php echo esc_attr($bus_type=='AC')?'mi-air-conditioner':''; ?>"></i>
+                                <?php echo esc_attr($bus_type); ?>
+                            </span>
+                        </div>
+                        <div class="wbtm-bus-route">
+                            <h6>
+                                <i class="mi mi-marker"></i>
+                                <span class="route"><?php echo esc_html($all_info['bp']) ?></span>
+                                <?php if($all_info['bp_time']): ?>
+                                    <span class="time">(<?php echo esc_html(WBTM_Global_Function::date_format($all_info['bp_time'],'time')); ?>)</span>
+                                <?php endif; ?>
+                            </h6>
+                            <h6>
+                                <i class="mi mi-map-pin"></i>
+                                <span class="route"><?php echo esc_html($all_info['dp']) ?></span>
+                                <?php if($all_info['bp_time']): ?>
+                                    <span class="time">(<?php echo esc_html(WBTM_Global_Function::date_format($all_info['dp_time'],'time')); ?>)</span>
+                                <?php endif; ?>
+                            </h6>
+                            <h6>
+                                <i class="mi mi-clock-three"></i><?php echo esc_html( WBTM_Translations::duration_text() ); ?><?php echo esc_html($duration_formatted); ?>
+                            </h6>
+                        </div>
                         
+                        <div class="wbtm-seat-info">
+                            <h6 class="seats-available"><?php echo esc_html($all_info['available_seat']); ?>/<?php echo esc_html($all_info['total_seat']); ?></h6>
+                            <span><?php echo esc_html( WBTM_Translations::text_available() ); ?></span>
+                        </div>
+                        <div class="wbtm-seat-info">
+                            <h6 class="seats-price"><?php echo wp_kses_post( wc_price($price) ); ?></h6>
+                            <span><?php echo esc_html( WBTM_Translations::text_fare() . '/' . WBTM_Translations::text_seat() ); ?></span>
+                        </div>
+
                     </div>
-                <div class="wbtm-seat-info">
-                    <h6 class="seats-available"><?php echo esc_html($all_info['available_seat']); ?>/<?php echo esc_html($all_info['total_seat']); ?></h6>
-                    <span><?php echo WBTM_Translations::text_available(); ?></span>
+                    <?php
+                    $show_details_tabs = WBTM_Global_Function::get_settings( 'wbtm_general_settings', 'show_hide_bus_details_tabs', 'show' );
+                    $details_tabs_class = $show_details_tabs === 'hide' ? ' wbtm_no_tabs' : '';
+                    ?>
+                    <div class="wbtm_bus_details_tabs_holder<?php echo esc_attr( $details_tabs_class ); ?>">
+                        <!--<div class="wbtm_bus_popup_links">
+                            <span class="wbtm_bus_popup_link" id="wbtm_bus_details" data-post-id="<?php /*echo $bus_id; */?>"><?php /*esc_html_e( 'Bus Details', 'bus-ticket-booking-with-seat-reservation' );*/?></span>
+                            <span class="wbtm_bus_popup_link" id="wbtm_bus_boarding_dropping" data-post-id="<?php /*echo $bus_id; */?>"><?php /*esc_html_e( 'Boarding/Dropping Points', 'bus-ticket-booking-with-seat-reservation' );*/?></span>
+                            <span class="wbtm_bus_popup_link" id="wbtm_bus_image" data-post-id="<?php /*echo $bus_id; */?>"><?php /*esc_html_e( 'Bus Photo', 'bus-ticket-booking-with-seat-reservation' );*/?></span>
+                            <span class="wbtm_bus_popup_link" id="wbtm_bus_term_condition" data-post-id="<?php /*echo $bus_id; */?>"><?php /*esc_html_e( 'Term & Conditions', 'bus-ticket-booking-with-seat-reservation' );*/?></span>
+                            <span class="wbtm_bus_popup_link" id="wbtm_bus_feature" data-post-id="<?php /*echo $bus_id; */?>"><?php /*esc_html_e( 'Bus Features', 'bus-ticket-booking-with-seat-reservation' );*/?></span>
+                        </div>-->
+                        <?php
+                        if ( $show_details_tabs !== 'hide' ) {
+                            echo wp_kses_post( WBTM_Functions::single_bus_details_popup_tabs( $bus_id, $popup_tabs ) );
+                        }
+
+                        if ($btn_show == 'hide' and $all_info['regi_status'] == 'no') {
+                            WBTM_Layout::trigger_view_seat_details();
+                        }
+                        ?>
+                        <div class="wbtm-seat-book <?php echo esc_html( $btn_show ); ?>">
+							<?php echo WBTM_Functions::full_bus_booking_button( $bus_id, $all_info, $date, $wbtm_price_leg ); ?>
+                            <button type="button" class="_themeButton_xs" id="get_wbtm_bus_details"
+                                    data-bus_id="<?php echo esc_attr($bus_id); ?>"
+                                    data-price-leg="<?php echo esc_attr( $wbtm_price_leg ); ?>"
+                                    data-open-text="<?php echo esc_attr(WBTM_Translations::text_view_seat()); ?>"
+                                    data-close-text="<?php echo esc_attr(WBTM_Translations::text_close_seat()); ?>"
+                                    data-add-class="mActive">
+                                <span data-text><?php echo esc_html(WBTM_Translations::text_view_seat()); ?></span>
+                            </button>
+                        </div>
+                    </div>
+
+
                 </div>
-                <div class="wbtm-seat-info">
-                        <h6 class="seats-price"><?php echo wc_price($price); ?></h6>
-                        <span><?php echo WBTM_Translations::text_fare() . '/' . WBTM_Translations::text_seat(); ?></span>
-                </div>
-                <?php
-                if ($btn_show == 'hide' and $all_info['regi_status'] == 'no') {
-                    WBTM_Layout::trigger_view_seat_details();
-                }
-                ?>
-                <div class="wbtm-seat-book <?php echo $btn_show; ?>">
-                    <button type="button" class="_themeButton_xs" id="get_wbtm_bus_details"
-                            data-bus_id="<?php echo esc_attr($bus_id); ?>"
-                            data-open-text="<?php echo esc_attr(WBTM_Translations::text_view_seat()); ?>"
-                            data-close-text="<?php echo esc_attr(WBTM_Translations::text_close_seat()); ?>"
-                            data-add-class="mActive">
-                        <span data-text><?php echo esc_html(WBTM_Translations::text_view_seat()); ?></span>
-                    </button>
-                </div>
+
             </div>
             <div class="wbtm_bus_details mT_xs" data-row_id="<?php echo esc_attr($bus_id); ?>">
                 <!--  bus details will display here -->

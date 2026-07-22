@@ -39,7 +39,7 @@
 					if ( isset( $section['desc'] ) && ! empty( $section['desc'] ) ) {
 						$section['desc'] = '<div class="inside">' . $section['desc'] . '</div>';
 						$callback        = function () use ( $section ) {
-							echo str_replace( '"', '\"', $section['desc'] );
+							echo esc_attr( str_replace( '"', '\"', $section['desc'] ) );
 						};
 					} else if ( isset( $section['callback'] ) ) {
 						$callback = $section['callback'];
@@ -103,14 +103,17 @@
 				$date_format  = WBTM_Global_Function::date_picker_format();
 				$now          = date_i18n( $date_format, strtotime( current_time( 'Y-m-d' ) ) );
 				$date         = WBTM_Global_Function::get_settings( $args['section'], $args['id'], $args['std'] );
-				$hidden_date  = $date ? date( 'Y-m-d', strtotime( $date ) ) : '';
+				$hidden_date  = $date ? gmdate( 'Y-m-d', strtotime( $date ) ) : '';
 				$visible_date = $date ? date_i18n( $date_format, strtotime( $date ) ) : '';
 				$name         = $args['section'] . '[' . $args['id'] . ']';
 				?>
-                <label>
-                    <input type="hidden" name="<?php echo esc_attr( $name ); ?>" value="<?php echo esc_attr( $hidden_date ); ?>"/>
-                    <input type="text" readonly name="" class="formControl date_type" value="<?php echo esc_attr( $visible_date ); ?>" placeholder="<?php echo esc_attr( $now ); ?>"/>
-                </label>
+                <div class="wbtm_datepicker_field_wrap _dFlex_alignCenter" style="flex-wrap:wrap;gap:8px;">
+                    <label class="_flex_1" style="min-width:200px;">
+                        <input type="hidden" name="<?php echo esc_attr( $name ); ?>" value="<?php echo esc_attr( $hidden_date ); ?>" class="wbtm_datepicker_hidden"/>
+                        <input type="text" readonly name="" class="formControl date_type" value="<?php echo esc_attr( $visible_date ); ?>" placeholder="<?php echo esc_attr( $now ); ?>"/>
+                    </label>
+                    <button type="button" class="button wbtm_clear_datepicker"><?php esc_html_e( 'Clear', 'bus-ticket-booking-with-seat-reservation' ); ?></button>
+                </div>
 				<?php
 			}
 			function callback_wbtm_select2( $args ) {
@@ -275,8 +278,25 @@
 				$value       = WBTM_Global_Function::get_settings( $args['section'], $args['id'], $args['std'] );
 				$name        = $args['section'] . '[' . $args['id'] . ']';
 				$placeholder = empty( $args['placeholder'] ) ? '' : $args['placeholder'];
-				$label       = $args['options']['button_label'] ?? esc_html__( 'Choose File' );
+				$label       = $args['options']['button_label'] ?? esc_html_e( 'Choose File', 'bus-ticket-booking-with-seat-reservation' );
 				do_action( 'wbtm_add_single_image', $name, $value );
+			}
+			function callback_icon( $args ) {
+				$value = WBTM_Global_Function::get_settings( $args['section'], $args['id'], $args['std'] );
+				$name  = $args['section'] . '[' . $args['id'] . ']';
+				do_action( 'wbtm_input_add_icon', $name, $value );
+			}
+			function callback_icon_image( $args ) {
+				$value = WBTM_Global_Function::get_settings( $args['section'], $args['id'], $args['std'] );
+				$name  = $args['section'] . '[' . $args['id'] . ']';
+				$icon  = '';
+				$image = '';
+				if ( $value && is_numeric( $value ) ) {
+					$image = $value;
+				} elseif ( $value ) {
+					$icon = $value;
+				}
+				do_action( 'wbtm_add_icon_image', $name, $icon, $image );
 			}
 			function callback_password( $args ) {
 				$value       = WBTM_Global_Function::get_settings( $args['section'], $args['id'], $args['std'] );
@@ -304,7 +324,7 @@
 					'id'       => $args['section'] . '[' . $args['id'] . ']',
 					'echo'     => 0
 				);
-				echo wp_dropdown_pages( $dropdown_args );
+				echo wp_dropdown_pages( $dropdown_args ) ;
 			}
 			function sanitize_options( $options ) {
 				if ( ! $options ) {
@@ -356,10 +376,10 @@
                     <div class="tabsItem" data-tabs="#<?php echo esc_attr( $form['id'] ); ?>">
                         <form method="post" action="options.php">
 							<?php
-								do_action( 'wsa_form_top_' . $form['id'], $form );
+								do_action( 'wbtm_wsa_form_top_' . $form['id'], $form );
 								settings_fields( $form['id'] );
 								do_settings_sections( $form['id'] );
-								do_action( 'wsa_form_bottom_' . $form['id'], $form );
+								do_action( 'wbtm_wsa_form_bottom_' . $form['id'], $form );
 								if ( isset( $this->settings_fields[ $form['id'] ] ) ):
 									?>
                                     <div class="justifyBetween _mT">
