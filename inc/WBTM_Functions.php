@@ -1,6 +1,9 @@
 <?php
+
+if ( ! defined( 'ABSPATH' ) ) { die; }
+
 	/*
-* @Author 		engr.sumonazma@gmail.com
+* @Author 		MagePeople Team
 * Copyright: 	mage-people.com
 */
 	if ( ! defined( 'ABSPATH' ) ) {
@@ -8,6 +11,15 @@
 	} // Cannot access pages directly.
 	if ( ! class_exists( 'WBTM_Functions' ) ) {
 		class WBTM_Functions {
+			/**
+			 * Single source of truth for "is WooCommerce active right now?" — used to
+			 * gate every WC-only sub-loader (cart/checkout hooks, hidden-product mirror,
+			 * coupon-cart bridge) so the rest of the plugin (CPT, admin, search, seat
+			 * plan) keeps working when WooCommerce is inactive.
+			 */
+			public static function is_wc_active() {
+				return class_exists( 'WBTM_Global_Function' ) && WBTM_Global_Function::check_woocommerce() === 1;
+			}
 			public static function is_pro_active() {
 				if ( class_exists( 'WBTM_Dependencies_Pro' ) || class_exists( 'Wbtm_Woocommerce_bus_Pro' ) ) {
 					return true;
@@ -19,6 +31,157 @@
 					&& is_plugin_active( 'addon-bus--ticket-booking-with-seat-pro/wbtm-pro.php' )
 					&& file_exists( WP_PLUGIN_DIR . '/addon-bus--ticket-booking-with-seat-pro/wbtm-pro.php' );
 			}
+			//*********** Booking mode (WooCommerce vs. future standalone Custom Payment) ***********//
+
+			/** Option + key the explicit Booking Mode choice is stored under. */
+			const MODE_OPTION = 'wbtm_payment_settings';
+			const MODE_KEY    = 'wbtm_booking_mode';
+
+			/**
+			 * Which booking systems can actually process a booking right now. When only
+			 * one side is available there is nothing to choose — the mode is simply
+			 * whichever one can run (see booking_mode()). Mirrors the same concept in
+			 * the sibling rental plugin's RBFW_Function::mode_availability().
+			 *
+			 * @return string 'both' | 'woocommerce_only' | 'custom_only' | 'none'
+			 */
+			public static function mode_availability(): string {
+				$woo = self::is_wc_active();
+				$pro = self::is_pro_active();
+				if ( $woo && $pro ) {
+					return 'both';
+				}
+				if ( $woo ) {
+					return 'woocommerce_only';
+				}
+				if ( $pro ) {
+					return 'custom_only';
+				}
+				return 'none';
+			}
+
+			/** True only when a real choice exists and the admin hasn't made it yet. */
+			public static function needs_mode_selection(): bool {
+				return 'both' === self::mode_availability() && '' === self::stored_booking_mode();
+			}
+
+			/**
+			 * The admin's explicit stored choice ('woocommerce'|'standalone'), or '' if
+			 * never made. Unlike the rental plugin's equivalent, there is no legacy
+			 * option shape to migrate from here — this is a brand new option in the bus
+			 * plugin — so this simply reads the stored value.
+			 */
+			public static function stored_booking_mode(): string {
+				$opts = get_option( self::MODE_OPTION, array() );
+				$opts = is_array( $opts ) ? $opts : array();
+				if ( ! empty( $opts[ self::MODE_KEY ] ) && in_array( $opts[ self::MODE_KEY ], array( 'woocommerce', 'standalone' ), true ) ) {
+					return $opts[ self::MODE_KEY ];
+				}
+				return '';
+			}
+
+			/**
+			 * Persist an explicit mode choice and keep a legacy-style "Enable WooCommerce
+			 * Payment" mirror in sync, so any future code reading that flag agrees with
+			 * booking_mode(). Only meaningful when mode_availability() === 'both'.
+			 */
+			public static function set_booking_mode( $mode ) {
+				if ( ! in_array( $mode, array( 'woocommerce', 'standalone' ), true ) ) {
+					return false;
+				}
+				$opts                           = get_option( self::MODE_OPTION, array() );
+				$opts                           = is_array( $opts ) ? $opts : array();
+				$opts[ self::MODE_KEY ]         = $mode;
+				$opts['wbtm_enable_wc_payment'] = ( 'woocommerce' === $mode ) ? 'on' : 'off';
+				return update_option( self::MODE_OPTION, $opts );
+			}
+
+			/**
+			 * Active booking mode: 'woocommerce' | 'standalone'.
+			 *
+			 * Auto-resolves when only one system can run, so the two payment systems can
+			 * never both think they own the same booking; falls back to the admin's
+			 * stored choice (default WooCommerce) only when both are available.
+			 */
+			public static function booking_mode(): string {
+				switch ( self::mode_availability() ) {
+					case 'woocommerce_only':
+						return 'woocommerce';
+					case 'custom_only':
+					case 'none':
+						return 'standalone';
+					case 'both':
+					default:
+						return 'standalone' === self::stored_booking_mode() ? 'standalone' : 'woocommerce';
+				}
+			}
+
+			/**
+			 * Retained for parity with the rental plugin's naming: whether the
+			 * WooCommerce cart/checkout should own bookings. Derived from the resolved
+			 * booking mode.
+			 */
+			public static function wc_payment_enabled(): bool {
+				return self::is_wc_active() && 'woocommerce' === self::booking_mode();
+			}
+
+			/**
+			 * Whether the WooCommerce cart/checkout/order flow should be used for bookings.
+			 *
+			 * True only when WooCommerce is active AND the resolved mode is WooCommerce.
+			 * Otherwise bookings would use a future native (standalone) flow.
+			 */
+			public static function use_wc(): bool {
+				return self::is_wc_active() && 'woocommerce' === self::booking_mode();
+			}
+
+			/**
+			 * Whether a customer must be logged in to place / view a booking, scoped to
+			 * the standalone (custom payment) flow — in WooCommerce mode, WooCommerce's
+			 * own account / guest-checkout settings apply instead.
+			 */
+			public static function login_required(): bool {
+				if ( self::use_wc() ) {
+					return false;
+				}
+				$opts = get_option( self::MODE_OPTION, array() );
+				$opts = is_array( $opts ) ? $opts : array();
+				$val  = isset( $opts['wbtm_require_login'] ) ? $opts['wbtm_require_login'] : 'on';
+				return $val !== 'off';
+			}
+
+			/**
+			 * Whether the Pro plugin has at least one custom payment method enabled.
+			 *
+			 * The free plugin never references Pro classes directly: when Pro is active
+			 * it exposes its enabled gateways/offline method via the
+			 * `wbtm_pro_enabled_payment_methods` filter. Without Pro the filter is never
+			 * added, so this is false — there is no standalone checkout to take payment.
+			 */
+			public static function has_enabled_custom_payment(): bool {
+				if ( ! self::is_pro_active() ) {
+					return false;
+				}
+				$methods = apply_filters( 'wbtm_pro_enabled_payment_methods', array() );
+				return ! empty( $methods );
+			}
+
+			/**
+			 * Whether the free plugin can actually complete a booking in this request.
+			 *
+			 * A working checkout path must exist for the *current* mode, not merely a
+			 * plugin being active:
+			 *  - WooCommerce mode: WooCommerce owns checkout, so it is always available.
+			 *  - Standalone mode: at least one Pro custom payment method (PayPal / Stripe
+			 *    / Offline) must be enabled.
+			 */
+			public static function is_booking_available(): bool {
+				if ( self::use_wc() ) {
+					return true;
+				}
+				return self::has_enabled_custom_payment();
+			}
+
 			public static function template_path( $file_name ): string {
 				$template_path = get_stylesheet_directory() . '/templates/';
 				$default_dir   = WBTM_PLUGIN_DIR . '/templates/';
@@ -61,16 +224,72 @@
 				if ( ! $start_route ) {
 					return self::single_bus_route_from_infos( $forward, '' );
 				}
-				$r = self::single_bus_route_from_infos( $forward, $start_route );
-				if ( sizeof( $r ) === 0 && self::is_same_bus_return_enabled( $post_id ) ) {
+				$forward_dests = self::single_bus_route_from_infos( $forward, $start_route );
+				$r             = $forward_dests;
+
+				if ( self::is_same_bus_return_enabled( $post_id ) ) {
+					// Destinations reachable on the return leg from this same boarding point.
+					$return_dests = [];
 					foreach ( self::get_same_bus_return_route_candidates( $post_id, $forward ) as $infos ) {
-						$r = self::single_bus_route_from_infos( $infos, $start_route );
-						if ( sizeof( $r ) > 0 ) {
+						$candidate = self::single_bus_route_from_infos( $infos, $start_route );
+						if ( sizeof( $candidate ) > 0 ) {
+							$return_dests = $candidate;
 							break;
 						}
 					}
+
+					/**
+					 * Bidirectional stop search (Pro feature).
+					 *
+					 * When TRUE, a passenger boarding at an intermediate stop can pick a
+					 * destination in EITHER direction, so the forward and return
+					 * destination lists are merged (e.g. from Nelspruit you can reach both
+					 * O.R. Tambo outbound and Marloth Park on the return leg).
+					 *
+					 * When FALSE (default / free), behaviour is unchanged: the return leg
+					 * is only used as a fallback for terminal stops that have no forward
+					 * destination (e.g. the final stop of the outbound route).
+					 *
+					 * @param bool   $enabled     Default false.
+					 * @param int    $post_id     Bus post ID.
+					 * @param string $start_route Selected boarding point.
+					 */
+					$bidirectional = (bool) apply_filters( 'wbtm_enable_bidirectional_route_search', false, $post_id, $start_route );
+
+					if ( $bidirectional ) {
+						// Offer every stop reachable later on EITHER physical leg (by position) so
+						// intermediate->intermediate trips work even when stops are boarding-only.
+						$merged = [];
+						foreach ( self::get_same_bus_physical_legs( $post_id, $forward ) as $leg ) {
+							$merged = self::merge_unique_routes( $merged, self::dests_after_by_position( $leg, $start_route ) );
+						}
+						$r = $merged;
+					} elseif ( sizeof( $forward_dests ) === 0 ) {
+						$r = $return_dests;
+					}
 				}
 				return $r;
+			}
+
+			/**
+			 * Merge two route-place lists, preserving order and removing
+			 * case-insensitive duplicates.
+			 *
+			 * @param array<int, string> $a
+			 * @param array<int, string> $b
+			 * @return array<int, string>
+			 */
+			private static function merge_unique_routes( $a, $b ) {
+				$out  = [];
+				$seen = [];
+				foreach ( array_merge( (array) $a, (array) $b ) as $place ) {
+					$key = strtolower( (string) $place );
+					if ( $place !== '' && $place !== null && ! isset( $seen[ $key ] ) ) {
+						$seen[ $key ] = true;
+						$out[]        = $place;
+					}
+				}
+				return $out;
 			}
 
 			/**
@@ -213,25 +432,8 @@
 				if ( ! $post_id || ! $start_route || ! $end_route ) {
 					return $fallback_leg;
 				}
-
-				$dir = WBTM_Global_Function::get_post_info( $post_id, 'wbtm_route_direction', [] );
-				if ( ! is_array( $dir ) || count( $dir ) < 2 ) {
-					return $fallback_leg;
-				}
-
-				$sp = self::route_place_index( $dir, $start_route );
-				$ep = self::route_place_index( $dir, $end_route );
-				if ( $sp === null || $ep === null || $sp === $ep ) {
-					return $fallback_leg;
-				}
-
-				// Fixed by Shahnur - 2026-04-23 02:50 PM (Asia/Dhaka)
-				// Use the searched stop direction to choose outbound vs return fare rows.
-				if ( $sp > $ep && self::is_same_bus_return_enabled( $post_id ) ) {
-					return 'return';
-				}
-
-				return 'outbound';
+				$resolved = self::resolve_od_leg( $post_id, $start_route, $end_route );
+				return $resolved['leg'] !== null ? $resolved['leg'] : $fallback_leg;
 			}
 
 			/**
@@ -241,30 +443,210 @@
 			 * @return array<int, array<string, mixed>>
 			 */
 			public static function resolve_route_infos_for_od_pair( $post_id, $start_route, $end_route, $forward_route_infos = null ) {
+				$resolved = self::resolve_od_leg( $post_id, $start_route, $end_route, $forward_route_infos );
+				return $resolved['route_infos'];
+			}
+
+			/**
+			 * Decide which leg (outbound vs return) and which route-row set serves an
+			 * origin/destination pair, choosing the leg that connects the two stops with
+			 * the SHORTEST forward (non day-wrapping) travel time.
+			 *
+			 * This is more robust than ordering stops via the stored `wbtm_route_direction`
+			 * list: on a bidirectional "same bus return" trip a pair such as Berlin -> Hamburg
+			 * exists on BOTH legs (outbound 07:00->08:00 and the reversed return 14:00->13:00+1d).
+			 * We always want the natural same-day leg, regardless of how the direction array
+			 * happens to be ordered.
+			 *
+			 * @param array<int, array<string, mixed>>|null $forward_route_infos
+			 * @return array{leg: string|null, route_infos: array<int, array<string, mixed>>}
+			 */
+			private static function resolve_od_leg( $post_id, $start_route, $end_route, $forward_route_infos = null ) {
 				if ( $forward_route_infos === null ) {
 					$forward_route_infos = WBTM_Global_Function::get_post_info( $post_id, 'wbtm_route_info', [] );
 				}
-				if ( ! is_array( $forward_route_infos ) || count( $forward_route_infos ) < 2 ) {
-					return is_array( $forward_route_infos ) ? $forward_route_infos : [];
+				if ( ! is_array( $forward_route_infos ) ) {
+					$forward_route_infos = [];
 				}
-				$dir = WBTM_Global_Function::get_post_info( $post_id, 'wbtm_route_direction', [] );
-				if ( ! is_array( $dir ) || count( $dir ) < 2 ) {
-					return $forward_route_infos;
+				$result = [ 'leg' => null, 'route_infos' => $forward_route_infos ];
+				if ( count( $forward_route_infos ) < 2 || ! $start_route || ! $end_route ) {
+					return $result;
 				}
-				$sp = self::route_place_index( $dir, $start_route );
-				$ep = self::route_place_index( $dir, $end_route );
-				if ( $sp === null || $ep === null || $sp === $ep ) {
-					return $forward_route_infos;
+
+				$same_bus_return = $post_id && self::is_same_bus_return_enabled( $post_id );
+
+				// Physical legs the bus actually runs (index 0 = outbound, 1 = return).
+				$candidates = $same_bus_return
+					? self::get_same_bus_physical_legs( $post_id, $forward_route_infos )
+					: [ $forward_route_infos ];
+
+				$ref_date = current_time( 'Y-m-d' );
+				$best_dur = null;
+				foreach ( $candidates as $index => $candidate_rows ) {
+					// Same-bus-return (bidirectional) buses connect any stop to a later stop on a
+					// leg regardless of bp/dp type; normal buses honour the configured types.
+					$supported = $same_bus_return
+						? self::route_infos_support_od_by_position( $candidate_rows, $start_route, $end_route )
+						: self::wbtm_route_infos_support_od_leg( $candidate_rows, $start_route, $end_route );
+					if ( ! $supported ) {
+						continue;
+					}
+					$times = self::od_leg_times_from_infos( $post_id, $candidate_rows, $start_route, $end_route, $ref_date );
+					if ( empty( $times ) ) {
+						continue;
+					}
+					$duration = strtotime( $times['dp_time'] ) - strtotime( $times['bp_time'] );
+					// Strict "<" so the outbound leg (checked first) wins ties.
+					if ( $best_dur === null || $duration < $best_dur ) {
+						$best_dur               = $duration;
+						$result['leg']         = $index === 0 ? 'outbound' : 'return';
+						$result['route_infos'] = $candidate_rows;
+					}
 				}
-				if ( $sp > $ep && self::is_same_bus_return_enabled( $post_id ) ) {
-					foreach ( self::get_same_bus_return_route_candidates( $post_id, $forward_route_infos ) as $candidate ) {
-						if ( self::wbtm_route_infos_support_od_leg( $candidate, $start_route, $end_route ) ) {
-							return $candidate;
+				return $result;
+			}
+
+			/**
+			 * The two physical legs a same-bus-return bus runs: [outbound, return].
+			 * The return leg is the custom return timetable when set, else the reversed outbound.
+			 *
+			 * @param array<int, array<string, mixed>> $forward_route_infos
+			 * @return array<int, array<int, array<string, mixed>>>
+			 */
+			private static function get_same_bus_physical_legs( $post_id, $forward_route_infos ) {
+				$legs   = [ $forward_route_infos ];
+				$custom = WBTM_Global_Function::get_post_info( $post_id, 'wbtm_return_route_info', [] );
+				if ( is_array( $custom ) && count( $custom ) > 1 ) {
+					$legs[] = $custom;
+				} else {
+					$legs[] = self::reverse_wbtm_route_infos( $forward_route_infos );
+				}
+				return $legs;
+			}
+
+			/**
+			 * Stops reachable after $start_route on a leg, by position (ignoring bp/dp type).
+			 *
+			 * @param array<int, array<string, mixed>> $route_infos
+			 * @return array<int, string>
+			 */
+			private static function dests_after_by_position( $route_infos, $start_route ) {
+				$out     = [];
+				$started = false;
+				if ( is_array( $route_infos ) ) {
+					foreach ( $route_infos as $row ) {
+						if ( ! is_array( $row ) || ! isset( $row['place'] ) || $row['place'] === '' ) {
+							continue;
+						}
+						if ( $started ) {
+							$out[] = $row['place'];
+						} elseif ( strtolower( (string) $row['place'] ) === strtolower( (string) $start_route ) ) {
+							$started = true;
 						}
 					}
-					return self::reverse_wbtm_route_infos( $forward_route_infos );
 				}
-				return $forward_route_infos;
+				return $out;
+			}
+
+			/**
+			 * Whether $end_route appears after $start_route on a leg, by position (type-agnostic).
+			 *
+			 * @param array<int, array<string, mixed>> $route_infos
+			 */
+			private static function route_infos_support_od_by_position( $route_infos, $start_route, $end_route ) {
+				if ( ! is_array( $route_infos ) || $start_route === '' || $end_route === '' ) {
+					return false;
+				}
+				$started = false;
+				foreach ( $route_infos as $row ) {
+					if ( ! is_array( $row ) || ! isset( $row['place'] ) ) {
+						continue;
+					}
+					$place = strtolower( (string) $row['place'] );
+					if ( ! $started && $place === strtolower( (string) $start_route ) ) {
+						$started = true;
+						continue;
+					}
+					if ( $started && $place === strtolower( (string) $end_route ) ) {
+						return true;
+					}
+				}
+				return false;
+			}
+
+			/**
+			 * Boarding/dropping datetimes for an OD pair within a specific set of route rows on a
+			 * given date, honouring day-wrapping. Same-bus-return buses match stops by position
+			 * (type-agnostic) so a boarding-only intermediate stop still yields times when used as
+			 * a drop point in the opposite direction.
+			 *
+			 * @param array<int, array<string, mixed>> $route_infos
+			 * @return array<string, string>
+			 */
+			private static function od_leg_times_from_infos( $post_id, $route_infos, $start_route, $end_route, $date ) {
+				if ( ! is_array( $route_infos ) || count( $route_infos ) < 2 || ! $start_route || ! $end_route || ! $date ) {
+					return [];
+				}
+				$ignore_types = $post_id && self::is_same_bus_return_enabled( $post_id );
+				$expanded = self::get_route_all_date_info( $post_id, [ gmdate( 'Y-m-d', strtotime( $date ) ) ], $route_infos );
+				foreach ( $expanded as $rows ) {
+					$bp_time = '';
+					foreach ( $rows as $info ) {
+						$is_bp = $ignore_types || $info['type'] === 'bp' || $info['type'] === 'both';
+						$is_dp = $ignore_types || $info['type'] === 'dp' || $info['type'] === 'both';
+						if ( ! $bp_time && $is_bp && strtolower( (string) $info['place'] ) === strtolower( (string) $start_route ) ) {
+							$bp_time = $info['time'];
+							continue;
+						}
+						if ( $bp_time && $is_dp && strtolower( (string) $info['place'] ) === strtolower( (string) $end_route ) ) {
+							return [ 'bp_time' => $bp_time, 'dp_time' => $info['time'] ];
+						}
+					}
+				}
+				return [];
+			}
+
+			/**
+			 * Public: boarding/dropping datetimes for an OD pair on a date, using the
+			 * automatically resolved leg (outbound vs return).
+			 *
+			 * @return array<string, string>
+			 */
+			public static function get_od_leg_datetimes( $post_id, $start_route, $end_route, $date ) {
+				if ( ! $post_id || ! $start_route || ! $end_route || ! $date ) {
+					return [];
+				}
+				$route_infos = self::resolve_route_infos_for_od_pair( $post_id, $start_route, $end_route );
+				return self::od_leg_times_from_infos( $post_id, $route_infos, $start_route, $end_route, $date );
+			}
+
+			/**
+			 * Earliest operational date on/after $r_date whose return bus departs at or after
+			 * $floor_ts (the outbound arrival). Lets a same-day round trip whose mirror leg only
+			 * runs earlier in the day roll forward to the next available day.
+			 *
+			 * @param int $floor_ts Unix timestamp the return boarding must be >=.
+			 * @return string Y-m-d
+			 */
+			public static function resolve_return_date_after( $post_id, $return_start, $return_end, $r_date, $floor_ts ) {
+				$base = $r_date ? gmdate( 'Y-m-d', strtotime( $r_date ) ) : '';
+				if ( ! $post_id || ! $return_start || ! $return_end || ! $base || ! $floor_ts ) {
+					return $base;
+				}
+				$dates = self::get_route_date( $post_id, $return_start );
+				$dates = array_unique( is_array( $dates ) ? $dates : [] );
+				usort( $dates, 'WBTM_Global_Function::sort_date' );
+				foreach ( $dates as $date ) {
+					$date = gmdate( 'Y-m-d', strtotime( $date ) );
+					if ( strtotime( $date ) < strtotime( $base ) ) {
+						continue;
+					}
+					$times = self::get_od_leg_datetimes( $post_id, $return_start, $return_end, $date );
+					if ( ! empty( $times ) && strtotime( $times['bp_time'] ) >= $floor_ts ) {
+						return $date;
+					}
+				}
+				return $base;
 			}
 
 			/**
@@ -501,12 +883,18 @@
 						}
 					}
 				}
-				if ( $price_leg === 'return' && sizeof( $ticket_infos ) === 0 && $try_reverse_return ) {
-					$reverse_return = self::get_ticket_info( $post_id, $end_route, $start_route, 'return', false );
-					if ( sizeof( $reverse_return ) > 0 ) {
-						return $reverse_return;
+				if ( sizeof( $ticket_infos ) === 0 && $try_reverse_return
+					&& ( $price_leg === 'return' || self::is_same_bus_return_enabled( $post_id ) ) ) {
+					// On a same-bus-return bus a city-pair is the same physical segment in both
+					// directions, so when this direction has no fare row configured, fall back to
+					// the mirror pair's fare (resolve_price_leg picks the right leg for it).
+					$reverse = self::get_ticket_info( $post_id, $end_route, $start_route, $price_leg, false );
+					if ( sizeof( $reverse ) > 0 ) {
+						return $reverse;
 					}
-					return self::get_ticket_info( $post_id, $start_route, $end_route, 'outbound', false );
+					if ( $price_leg !== 'outbound' ) {
+						return self::get_ticket_info( $post_id, $start_route, $end_route, 'outbound', false );
+					}
 				}
 				return $ticket_infos;
 			}
@@ -614,10 +1002,10 @@
 						<div class="wbtm-full-bus-tooltip-panel" role="status">
 							<span><?php esc_html_e( 'Full Bus', 'bus-ticket-booking-with-seat-reservation' ); ?></span>
 							<?php if ( ! empty( $full_bus_pricing['discount'] ) ) { ?>
-								<del><?php echo wp_kses_post( wc_price( $full_bus_pricing['base_price'] ) ); ?></del>
-								<small><?php echo esc_html( sprintf( __( 'Discount %s', 'bus-ticket-booking-with-seat-reservation' ), wp_strip_all_tags( wc_price( $full_bus_pricing['discount'] ) ) ) ); ?></small>
+								<del><?php echo wp_kses_post( WBTM_Global_Function::format_price( $full_bus_pricing['base_price'] ) ); ?></del>
+								<small><?php echo esc_html( sprintf( __( 'Discount %s', 'bus-ticket-booking-with-seat-reservation' ), wp_strip_all_tags( WBTM_Global_Function::format_price( $full_bus_pricing['discount'] ) ) ) ); ?></small>
 							<?php } ?>
-							<strong><?php echo wp_kses_post( wc_price( $full_bus_price ) ); ?></strong>
+							<strong><?php echo wp_kses_post( WBTM_Global_Function::format_price( $full_bus_price ) ); ?></strong>
 						</div>
 					</div>
 				</div>
@@ -692,6 +1080,9 @@
 				if ( $post_id > 0 && $date && $start_route && $end_route ) {
 					$all_dates        = WBTM_Functions::get_post_date( $post_id );
 					$resolved_leg     = self::resolve_route_infos_for_od_pair( $post_id, $start_route, $end_route );
+					// Same-bus-return buses connect stops by position, so a boarding-only intermediate
+					// stop can still serve as a drop point on the opposite-direction leg.
+					$ignore_types     = self::is_same_bus_return_enabled( $post_id );
 					$route_date_infos = WBTM_Functions::get_route_all_date_info( $post_id, $all_dates, $resolved_leg );
 					if ( sizeof( $route_date_infos ) > 0 ) {
 						$now_full = current_time( 'Y-m-d H:i' );
@@ -699,11 +1090,13 @@
 							$bp_date = '';
 							if ( sizeof( $route_info ) > 0 ) {
 								foreach ( $route_info as $info ) {
-									if ( strtolower( (string) $start_route ) === strtolower( (string) $info['place'] ) && ( $info['type'] == 'bp' || $info['type'] == 'both' ) && strtotime( $date ) == strtotime( gmdate( 'Y-m-d', strtotime( $info['time'] ) ) ) ) {
+									if ( strtolower( (string) $start_route ) === strtolower( (string) $info['place'] ) && ( $ignore_types || $info['type'] == 'bp' || $info['type'] == 'both' ) && strtotime( $date ) == strtotime( gmdate( 'Y-m-d', strtotime( $info['time'] ) ) ) ) {
 										$bp_date = $info['time'];
 									}
-									if ( $bp_date && strtolower( (string) $end_route ) === strtolower( (string) $info['place'] ) && ( $info['type'] == 'dp' || $info['type'] == 'both' ) ) {
-										$slice_time = self::slice_buffer_time( $bp_date );
+									if ( $bp_date && strtolower( (string) $end_route ) === strtolower( (string) $info['place'] ) && ( $ignore_types || $info['type'] == 'dp' || $info['type'] == 'both' ) ) {
+										// Ticket-sale deadline = operational buffer AND the optional
+										// admin "Ticket Sale Cut-off" (whichever closes sales first).
+										$slice_time = self::ticket_sale_deadline( $bp_date );
 										if ( strtotime( $now_full ) < strtotime( $slice_time ) ) {
 											$seat_type  = WBTM_Global_Function::get_post_info( $post_id, 'wbtm_seat_type_conf' );
 											if ( $seat_type == 'wbtm_seat_plan' && class_exists( 'WBTM_Seat_Configuration' ) ) {
@@ -727,7 +1120,7 @@
 												'bp_time'        => $bp_date,
 												'dp'             => $end_route,
 												'dp_time'        => $info['time'],
-												'price'          => WBTM_Functions::get_seat_price( $post_id, $start_route, $end_route, 0, false, $price_leg ),
+												'price'          => WBTM_Functions::get_seat_price( $post_id, $start_route, $end_route, 0, false, $price_leg, '', null, $bp_date ),
 												'total_seat'     => $total_seat,
 												'sold_seat'      => $sold_seat,
 												'available_seat' => max( 0, $available_seat ),
@@ -760,6 +1153,9 @@
 
 				// For specific bus (single bus page)
 				if ( $post_id > 0 ) {
+					// Batch every date's booking counts into one query up-front; the per-date
+					// availability checks below then resolve from cache instead of hitting the DB.
+					WBTM_Query::prime_booked_map( $post_id, $start_route, $end_route );
 					foreach ( $all_dates as $date ) {
 						$all_info = self::get_bus_all_info( $post_id, $date, $start_route, $end_route );
 						if ( ! empty( $all_info ) && isset( $all_info['available_seat'] ) && (int) $all_info['available_seat'] <= 0 ) {
@@ -770,6 +1166,11 @@
 					// For general search (multiple buses) — a date is sold out only if ALL buses on that date are sold out
 					$bus_ids = WBTM_Query::get_bus_id( $start_route, $end_route );
 					if ( sizeof( $bus_ids ) > 0 ) {
+						// Batch each bus's booking counts once before the date loop, so the
+						// dates × buses availability checks resolve from cache (no per-cell query).
+						foreach ( $bus_ids as $bus_id ) {
+							WBTM_Query::prime_booked_map( $bus_id, $start_route, $end_route );
+						}
 						foreach ( $all_dates as $date ) {
 							$all_buses_soldout = true;
 							foreach ( $bus_ids as $bus_id ) {
@@ -791,6 +1192,104 @@
 				}
 
 				return array_unique( $soldout_dates );
+			}
+			/**
+			 * Fast sold-out date scan for the async calendar "chunk".
+			 *
+			 * Same result as get_soldout_dates() but built from ONE booking query per bus
+			 * (future dates only) instead of two queries per date. No caching — fresh on
+			 * every call — so it is safe to drive a live calendar from it.
+			 */
+			public static function get_soldout_dates_fast( $post_id = 0, $start_route = '', $end_route = '' ) {
+				$soldout_dates = [];
+				$all_dates     = self::get_all_dates( $post_id, $start_route, $end_route );
+				if ( empty( $all_dates ) || ! $start_route || ! $end_route ) {
+					return $soldout_dates;
+				}
+				$min_date = current_time( 'Y-m-d' );
+
+				if ( $post_id > 0 ) {
+					$avail = self::bus_availability_map( $post_id, $start_route, $end_route, $min_date );
+					foreach ( $all_dates as $date ) {
+						if ( isset( $avail[ $date ] ) && (int) $avail[ $date ] <= 0 ) {
+							$soldout_dates[] = $date;
+						}
+					}
+				} else {
+					$bus_ids = WBTM_Query::get_bus_id( $start_route, $end_route );
+					if ( sizeof( $bus_ids ) > 0 ) {
+						$bus_avail = [];
+						foreach ( $bus_ids as $bus_id ) {
+							$bus_avail[ $bus_id ] = self::bus_availability_map( $bus_id, $start_route, $end_route, $min_date );
+						}
+						foreach ( $all_dates as $date ) {
+							$all_buses_soldout = true;
+							foreach ( $bus_ids as $bus_id ) {
+								if ( ! in_array( $date, self::get_route_date( $bus_id, $start_route ) ) ) {
+									continue;
+								}
+								// No booking entry for the date => seats free; otherwise check availability.
+								if ( ! isset( $bus_avail[ $bus_id ][ $date ] ) || (int) $bus_avail[ $bus_id ][ $date ] > 0 ) {
+									$all_buses_soldout = false;
+									break;
+								}
+							}
+							if ( $all_buses_soldout ) {
+								$soldout_dates[] = $date;
+							}
+						}
+					}
+				}
+				return array_unique( $soldout_dates );
+			}
+			/**
+			 * Build a [ date => available_seat ] map for a single bus/route from a single
+			 * booking query. Mirrors get_bus_all_info()'s seat-count rules exactly
+			 * (seat-plan: max(distinct booked seats, total booked units); else total units).
+			 * Only dates that have bookings appear in the map.
+			 */
+			private static function bus_availability_map( $post_id, $start, $end, $min_date ) {
+				$map = [];
+				$seat_type = WBTM_Global_Function::get_post_info( $post_id, 'wbtm_seat_type_conf' );
+				if ( $seat_type == 'wbtm_seat_plan' && class_exists( 'WBTM_Seat_Configuration' ) ) {
+					$total_seat = WBTM_Seat_Configuration::count_actual_seats( $post_id );
+				} else {
+					$total_seat = (int) WBTM_Global_Function::get_post_info( $post_id, 'wbtm_get_total_seat', 0 );
+				}
+				$rows = WBTM_Query::query_booking_rows_for_route( $post_id, $start, $end, $min_date );
+				if ( empty( $rows ) ) {
+					return $map;
+				}
+				$units   = [];
+				$seats   = [];
+				$counted = []; // booking_id => true, so a booking counts once even if meta rows duplicate
+				foreach ( $rows as $row ) {
+					if ( empty( $row->start_time ) ) {
+						continue;
+					}
+					$date = gmdate( 'Y-m-d', strtotime( $row->start_time ) );
+					if ( empty( $counted[ $row->booking_id ] ) ) {
+						$counted[ $row->booking_id ] = true;
+						$full = (int) $row->full_count;
+						$units[ $date ] = ( isset( $units[ $date ] ) ? $units[ $date ] : 0 ) + ( ( $row->booking_mode === 'full_bus' && $full > 0 ) ? $full : 1 );
+					}
+					$seat_name = $row->seat;
+					if ( class_exists( 'WBTM_Seat_Configuration' ) ) {
+						$seat_name = WBTM_Seat_Configuration::normalize_saved_seat_value( $seat_name );
+					}
+					if ( $seat_name && ! ( class_exists( 'WBTM_Seat_Configuration' ) && WBTM_Seat_Configuration::is_non_seat_item( $seat_name ) ) ) {
+						if ( ! isset( $seats[ $date ] ) ) {
+							$seats[ $date ] = [];
+						}
+						$seats[ $date ][ $seat_name ] = true;
+					}
+				}
+				$is_seat_plan = ( $seat_type == 'wbtm_seat_plan' );
+				foreach ( $units as $date => $u ) {
+					$sold = $is_seat_plan ? max( ( isset( $seats[ $date ] ) ? count( $seats[ $date ] ) : 0 ), $u ) : $u;
+					$map[ $date ] = $total_seat - $sold;
+				}
+				return $map;
 			}
 			//==========================//
 			public static function get_all_dates( $post_id = 0, $start_route = '' ,$end_route='') {
@@ -848,109 +1347,113 @@
 				}
 				return array_unique( $all_dates );
 			}
+			/**
+			 * Collect a bus's off dates and off weekdays.
+			 *
+			 * off dates come from the date ranges (wbtm_offday_range) plus the
+			 * individual off dates (wbtm_off_dates, either Y-m-d or a recurring MM-DD).
+			 * off days are weekday names (wbtm_off_days, e.g. "saturday,sunday").
+			 *
+			 * @return array{0: string[], 1: string[]} [ off_dates (Y-m-d), off_day_array ]
+			 */
+			public static function get_off_dates_and_days( $post_id, $year, $now ) {
+				$off_dates = [];
+				// Off-day date ranges.
+				$off_day_ranges = WBTM_Global_Function::get_post_info( $post_id, 'wbtm_offday_range', array() );
+				if ( sizeof( $off_day_ranges ) ) {
+					foreach ( $off_day_ranges as $off_day_range ) {
+						if ( isset( $off_day_range['from_date'] ) && isset( $off_day_range['to_date'] ) ) {
+							$from_date = gmdate( 'Y-m-d', strtotime( $off_day_range['from_date'] ) );
+							$to_date   = gmdate( 'Y-m-d', strtotime( $off_day_range['to_date'] ) );
+							$off_date_lists = WBTM_Global_Function::date_separate_period( $from_date, $to_date );
+							foreach ( $off_date_lists as $off_date_list ) {
+								$off_dates[] = $off_date_list->format( 'Y-m-d' );
+							}
+						}
+					}
+				}
+				// Individual off dates (Y-m-d, or recurring MM-DD rolled to the next occurrence).
+				$particular_off_dates = WBTM_Global_Function::get_post_info( $post_id, 'wbtm_off_dates', array() );
+				if ( sizeof( $particular_off_dates ) > 0 ) {
+					foreach ( $particular_off_dates as $particular_off_date ) {
+						if ( preg_match( '/^\d{4}-\d{2}-\d{2}$/', $particular_off_date ) ) {
+							$processed_date = $particular_off_date;
+						} else {
+							$processed_date = gmdate( 'Y-m-d', strtotime( $year . '-' . $particular_off_date ) );
+							if ( strtotime( $processed_date ) < strtotime( $now ) ) {
+								$processed_date = gmdate( 'Y-m-d', strtotime( ($year + 1) . '-' . $particular_off_date ) );
+							}
+						}
+						$off_dates[] = $processed_date;
+					}
+				}
+				$off_dates     = array_unique( $off_dates );
+				$off_days      = WBTM_Global_Function::get_post_info( $post_id, 'wbtm_off_days' );
+				$off_day_array = $off_days ? array_map( 'strtolower', array_map( 'trim', explode( ',', $off_days ) ) ) : [];
+				return [ $off_dates, $off_day_array ];
+			}
 			public static function get_post_date( $post_id ) {
-                $all_dates = [];
-                if ( $post_id > 0 ) {
-                    $show_on_dates = WBTM_Global_Function::get_post_info( $post_id, 'show_operational_on_day', 'no' );
-                    $now           = current_time( 'Y-m-d' );
-                    $year          = current_time( 'Y' );
-
-                if ( $show_on_dates == 'yes' ) {
-                    $on_dates = WBTM_Global_Function::get_post_info( $post_id, 'wbtm_particular_dates', array() );
-                    if ( ! empty( $on_dates ) ) {
-                        foreach ( $on_dates as $on_date ) {
-                            if ( preg_match( '/^\d{4}-\d{2}-\d{2}$/', $on_date ) ) {
-                                $date_item = $on_date;
-                            } else {
-                                $date_item = gmdate( 'Y-m-d', strtotime( $year . '-' . $on_date ) );
-                            }
-                            if ( strtotime( $date_item ) < strtotime( $now ) ) {
-                                $date_item = gmdate( 'Y-m-d', strtotime( ($year + 1) . '-' . $on_date ) );
-                            }
-                            if ( strtotime( $date_item ) >= strtotime( $now ) ) {
-                                $all_dates[] = $date_item;
-                            }
-                        }
-                    }
-                } else {
-                    // Handling of regular operational dates without specific operational days
-                    $sale_end_date = WBTM_Global_Function::get_post_info( $post_id, 'wbtm_repeated_end_date' ) ?: WBTM_Global_Function::get_settings( 'wbtm_general_settings', 'ticket_sale_close_date' );
-                    $sale_end_date = $sale_end_date ? gmdate( 'Y-m-d', strtotime( $sale_end_date ) ) : '';
-                    $active_days   = WBTM_Global_Function::get_post_info( $post_id, 'wbtm_active_days' ) ?: WBTM_Global_Function::get_settings( 'wbtm_general_settings', 'ticket_sale_max_date', 30 );
-                    $start_date    = WBTM_Global_Function::get_post_info( $post_id, 'wbtm_repeated_start_date', $now );
-                    if ( strtotime( $now ) >= strtotime( $start_date ) ) {
-                        $start_date = $now;
-                    }
-                    $end_date = gmdate( 'Y-m-d', strtotime( $start_date . ' +' . $active_days . ' day' ) );
-
-                    if ( $sale_end_date && strtotime( $sale_end_date ) < strtotime( $end_date ) ) {
-                        $end_date = $sale_end_date;
-                    }
-
-                    if ( strtotime( $start_date ) < strtotime( $end_date ) ) {
-                        $off_dates = [];
-
-                        // Process defined off day ranges
-                        $off_day_ranges = WBTM_Global_Function::get_post_info( $post_id, 'wbtm_offday_range', array() );
-                        if ( sizeof( $off_day_ranges ) ) {
-                            foreach ( $off_day_ranges as $off_day_range ) {
-                                if ( isset( $off_day_range['from_date'] ) && isset( $off_day_range['to_date'] ) ) {
-                                    $from_date = gmdate( 'Y-m-d', strtotime( $off_day_range['from_date'] ) );
-                                    $to_date   = gmdate( 'Y-m-d', strtotime( $off_day_range['to_date'] ) );
-
-                                    // Collect all off dates within this range
-                                    $off_date_lists = WBTM_Global_Function::date_separate_period( $from_date, $to_date );
-                                    foreach ( $off_date_lists as $off_date_list ) {
-                                        $off_dates[] = $off_date_list->format( 'Y-m-d' );
-                                    }
-                                }
-                            }
-                        }
-
-                        // Unique off dates generated from the ranges
-                        $off_dates = array_unique( $off_dates );
-
-                            $particular_off_dates = WBTM_Global_Function::get_post_info( $post_id, 'wbtm_off_dates', array() );
-                            if ( sizeof( $particular_off_dates ) > 0 ) {
-                                foreach ( $particular_off_dates as $particular_off_date ) {
-                                    // Check if the date is already in 'Y-m-d' format
-                                    if ( preg_match( '/^\d{4}-\d{2}-\d{2}$/', $particular_off_date ) ) {
-                                        $processed_date = $particular_off_date;
-                                    } else {
-                                        // Assume date is in 'MM-DD' format, prepend year
-                                        $processed_date = gmdate( 'Y-m-d', strtotime( $year . '-' . $particular_off_date ) );
-                                        // Move to next year if the date is in the past
-                                        if ( strtotime( $processed_date ) < strtotime( $now ) ) {
-                                            $processed_date = gmdate( 'Y-m-d', strtotime( ($year + 1) . '-' . $particular_off_date ) );
-                                        }
-                                    }
-                                    $off_dates[] = $processed_date;
-                                }
-                            }
-
-                            // Remove duplicates from the off dates array
-                            $off_dates = array_unique( $off_dates );
-                            $off_days      = WBTM_Global_Function::get_post_info( $post_id, 'wbtm_off_days' );
-                            $off_day_array = $off_days ? explode( ',', $off_days ) : [];
-                            $repeat        = WBTM_Global_Function::get_post_info( $post_id, 'wbtm_repeated_after', 1 );
-
-                            // Generate the date range
-                            $dates = WBTM_Global_Function::date_separate_period( $start_date, $end_date, $repeat );
-                            foreach ( $dates as $date ) {
-                                $date = $date->format( 'Y-m-d' );
-                                if ( strtotime( $date ) >= strtotime( $now ) ) {
-                                    $day = strtolower( gmdate( 'l', strtotime( $date ) ) ); // Get the day of the week
-                                    // Add date if it is not an off date and not an off day
-                                    if ( ! in_array( $date, $off_dates ) && ! in_array( $day, $off_day_array ) ) {
-                                        $all_dates[] = $date;
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-                return array_unique( $all_dates ); // Return unique available dates
-            }
+				$all_dates = [];
+				if ( $post_id > 0 ) {
+					$show_on_dates = WBTM_Global_Function::get_post_info( $post_id, 'show_operational_on_day', 'no' );
+					$now           = current_time( 'Y-m-d' );
+					$year          = current_time( 'Y' );
+			
+					// Off days / off dates apply in BOTH modes, so a bus never runs on a day or
+					// date the operator marked off. Previously the "operate on specific dates"
+					// mode ignored these, so off days/dates leaked into search and the calendar.
+					list( $off_dates, $off_day_array ) = self::get_off_dates_and_days( $post_id, $year, $now );
+			
+					if ( $show_on_dates == 'yes' ) {
+						$on_dates = WBTM_Global_Function::get_post_info( $post_id, 'wbtm_particular_dates', array() );
+						if ( ! empty( $on_dates ) ) {
+							foreach ( $on_dates as $on_date ) {
+								if ( preg_match( '/^\d{4}-\d{2}-\d{2}$/', $on_date ) ) {
+									$date_item = $on_date;
+								} else {
+									$date_item = gmdate( 'Y-m-d', strtotime( $year . '-' . $on_date ) );
+								}
+								if ( strtotime( $date_item ) < strtotime( $now ) ) {
+									$date_item = gmdate( 'Y-m-d', strtotime( ($year + 1) . '-' . $on_date ) );
+								}
+								if ( strtotime( $date_item ) >= strtotime( $now ) ) {
+									$day = strtolower( gmdate( 'l', strtotime( $date_item ) ) );
+									if ( ! in_array( $date_item, $off_dates ) && ! in_array( $day, $off_day_array ) ) {
+										$all_dates[] = $date_item;
+									}
+								}
+							}
+						}
+					} else {
+						// Regular operational window (start -> end, repeating every N days).
+						$sale_end_date = WBTM_Global_Function::get_post_info( $post_id, 'wbtm_repeated_end_date' ) ?: WBTM_Global_Function::get_settings( 'wbtm_general_settings', 'ticket_sale_close_date' );
+						$sale_end_date = $sale_end_date ? gmdate( 'Y-m-d', strtotime( $sale_end_date ) ) : '';
+						$active_days   = WBTM_Global_Function::get_post_info( $post_id, 'wbtm_active_days' ) ?: WBTM_Global_Function::get_settings( 'wbtm_general_settings', 'ticket_sale_max_date', 30 );
+						$start_date    = WBTM_Global_Function::get_post_info( $post_id, 'wbtm_repeated_start_date', $now );
+						if ( strtotime( $now ) >= strtotime( $start_date ) ) {
+							$start_date = $now;
+						}
+						$end_date = gmdate( 'Y-m-d', strtotime( $start_date . ' +' . $active_days . ' day' ) );
+						if ( $sale_end_date && strtotime( $sale_end_date ) < strtotime( $end_date ) ) {
+							$end_date = $sale_end_date;
+						}
+						if ( strtotime( $start_date ) < strtotime( $end_date ) ) {
+							$repeat = WBTM_Global_Function::get_post_info( $post_id, 'wbtm_repeated_after', 1 );
+							$dates  = WBTM_Global_Function::date_separate_period( $start_date, $end_date, $repeat );
+							foreach ( $dates as $date ) {
+								$date = $date->format( 'Y-m-d' );
+								if ( strtotime( $date ) >= strtotime( $now ) ) {
+									$day = strtolower( gmdate( 'l', strtotime( $date ) ) );
+									if ( ! in_array( $date, $off_dates ) && ! in_array( $day, $off_day_array ) ) {
+										$all_dates[] = $date;
+									}
+								}
+							}
+						}
+					}
+				}
+				return array_unique( $all_dates );
+			}
 
 			public static function slice_buffer_time( $date ) {
 				$buffer_time = WBTM_Global_Function::get_settings( 'wbtm_general_settings', 'bus_buffer_time', 0 ) * 60;
@@ -959,14 +1462,88 @@
 				}
 				return $date;
 			}
+			/**
+			 * Latest moment a ticket for a given departure may be sold.
+			 *
+			 * Combines the existing operational buffer (slice_buffer_time) with the
+			 * optional, admin-configurable "Ticket Sale Cut-off" (General Settings ->
+			 * Booking behavior). The cut-off lets operators stop sales a set time before
+			 * each departure so they have time to plan routes — either a fixed number of
+			 * hours before departure, or a specific clock time on a day before departure
+			 * ("10 PM the night before"). Whichever comes first (buffer or cut-off) wins.
+			 * When the cut-off is disabled this returns exactly the buffer-adjusted
+			 * departure, so existing behaviour is unchanged.
+			 *
+			 * @param string $bp_date Departure/boarding datetime (Y-m-d H:i or parseable).
+			 * @return string Deadline as 'Y-m-d H:i', or '' when the departure is unparseable.
+			 */
+			public static function ticket_sale_deadline( $bp_date ) {
+				$departure_ts = strtotime( (string) $bp_date );
+				if ( ! $departure_ts ) {
+					return '';
+				}
+				$deadline_ts = strtotime( self::slice_buffer_time( $bp_date ) );
+				$cutoff_ts   = self::ticket_sale_cutoff_ts( $departure_ts );
+				if ( $cutoff_ts !== null && $cutoff_ts < $deadline_ts ) {
+					$deadline_ts = $cutoff_ts;
+				}
+				return gmdate( 'Y-m-d H:i', $deadline_ts );
+			}
+			/**
+			 * Whether ticket sales for a given departure are still open right now.
+			 *
+			 * @param string $bp_date Departure/boarding datetime.
+			 * @return bool True when sales are open (or the deadline can't be determined).
+			 */
+			public static function is_ticket_sale_open( $bp_date ) {
+				$deadline = self::ticket_sale_deadline( $bp_date );
+				if ( $deadline === '' ) {
+					return true;
+				}
+				return strtotime( current_time( 'Y-m-d H:i' ) ) < strtotime( $deadline );
+			}
+			/**
+			 * Resolve the configured ticket-sale cut-off to a unix timestamp for a
+			 * specific departure, or null when the cut-off is disabled/misconfigured.
+			 *
+			 * @param int $departure_ts Departure unix timestamp.
+			 * @return int|null
+			 */
+			private static function ticket_sale_cutoff_ts( $departure_ts ) {
+				if ( 'enable' !== WBTM_Global_Function::get_settings( 'wbtm_general_settings', 'ticket_sale_cutoff_enable', 'disable' ) ) {
+					return null;
+				}
+				$type = WBTM_Global_Function::get_settings( 'wbtm_general_settings', 'ticket_sale_cutoff_type', 'hours' );
+				if ( 'clock' === $type ) {
+					$days  = max( 0, (int) WBTM_Global_Function::get_settings( 'wbtm_general_settings', 'ticket_sale_cutoff_days_before', 1 ) );
+					$clock = trim( (string) WBTM_Global_Function::get_settings( 'wbtm_general_settings', 'ticket_sale_cutoff_clock', '22:00' ) );
+					if ( ! preg_match( '/^([01]?\d|2[0-3]):([0-5]\d)$/', $clock, $m ) ) {
+						return null;
+					}
+					$cutoff_day = gmdate( 'Y-m-d', strtotime( "-{$days} day", $departure_ts ) );
+					return strtotime( $cutoff_day . ' ' . sprintf( '%02d:%02d', (int) $m[1], (int) $m[2] ) );
+				}
+				// Fixed hours before departure.
+				$hours = (float) WBTM_Global_Function::get_settings( 'wbtm_general_settings', 'ticket_sale_cutoff_hours', 12 );
+				if ( $hours <= 0 ) {
+					return null;
+				}
+				return $departure_ts - (int) round( $hours * 3600 );
+			}
 			//==========================//
 			/**
 			 * Storage key for per-seat ticket price overrides (post meta wbtm_seat_price_overrides).
-			 * Lower deck: l|{seatLabel}, upper: u|{seatLabel}, cabin: c|{index}|{seatLabel}.
+			 * Lower deck: l|{seatLabel}, upper: u|{seatLabel}, cabin lower: c|{index}|{seatLabel},
+			 * cabin upper: c|{index}|u|{seatLabel}.
+			 *
+			 * The cabin LOWER form is deliberately left unchanged so overrides saved before
+			 * double-decker cabins existed keep applying; only the upper deck gains a new key.
+			 * Without this, "A1" on a cabin's upper deck and "A1" on its lower deck collapsed
+			 * onto one entry and shared a single price.
 			 *
 			 * @param string       $seat_name     Seat label (e.g. A1).
-			 * @param bool         $is_upper_deck Upper deck leg uses u| prefix when $cabin_index is null.
-			 * @param int|null     $cabin_index   Null for lower/upper; integer cabin index for cabin coaches.
+			 * @param bool         $is_upper_deck Upper deck of the bus (cabin_index null) or of the cabin.
+			 * @param int|null     $cabin_index   Null for the plain seat plan; cabin index for cabin coaches.
 			 */
 			public static function seat_price_override_storage_key( $seat_name, $is_upper_deck, $cabin_index ) {
 				$seat_name = trim( (string) $seat_name );
@@ -974,9 +1551,133 @@
 					return '';
 				}
 				if ( null !== $cabin_index && $cabin_index !== '' ) {
-					return 'c|' . (int) $cabin_index . '|' . $seat_name;
+					// A deck-suffixed index ("0_dd") can reach us from the seat grid's data
+					// attribute. Detect it here, because the (int) cast below would otherwise
+					// silently drop the "_dd" and quietly key the upper deck onto the lower one.
+					if ( is_string( $cabin_index ) && substr( $cabin_index, -3 ) === '_dd' ) {
+						$is_upper_deck = true;
+					}
+					return $is_upper_deck
+						? 'c|' . (int) $cabin_index . '|u|' . $seat_name
+						: 'c|' . (int) $cabin_index . '|' . $seat_name;
 				}
 				return ( $is_upper_deck ? 'u' : 'l' ) . '|' . $seat_name;
+			}
+
+			/**
+			 * Canonical booking identifier for a cabin seat. Lower deck stays
+			 * "cabin_{index}_{seat}" (unchanged, backward compatible); the upper
+			 * deck of a double-decker cabin uses "cabin_{index}_dd_{seat}" so a
+			 * seat labelled the same on both decks never collides for
+			 * availability, holds, cart, or stored order meta.
+			 *
+			 * @param int|string $cabin_index Cabin position.
+			 * @param string     $seat_name   Seat label (e.g. A1).
+			 * @param bool       $is_upper    True for the cabin's upper deck.
+			 * @return string
+			 */
+			public static function cabin_seat_identifier( $cabin_index, $seat_name, $is_upper = false ) {
+				return 'cabin_' . $cabin_index . ( $is_upper ? '_dd_' : '_' ) . $seat_name;
+			}
+
+			/**
+			 * Parse a stored cabin seat value into its parts. Handles both decks:
+			 *   "cabin_0_A1"     -> [ cabin_index=0, is_upper=false, seat=A1 ]
+			 *   "cabin_0_dd_A1"  -> [ cabin_index=0, is_upper=true,  seat=A1 ]
+			 * Returns null for a non-cabin seat (plain label like "A1").
+			 *
+			 * @param string $stored_seat
+			 * @return array|null
+			 */
+			public static function parse_cabin_seat( $stored_seat ) {
+				// The optional "dd_" group marks the upper deck of a double-decker cabin.
+				if ( preg_match( '/^cabin_(\d+)_(dd_)?(.+)$/', (string) $stored_seat, $m ) ) {
+					return array(
+						'cabin_index' => (int) $m[1],
+						'is_upper'    => $m[2] !== '',
+						'seat'        => $m[3],
+					);
+				}
+				return null;
+			}
+
+			/**
+			 * Human-friendly display label for a stored seat value, deck-aware.
+			 * Non-cabin seats are returned unchanged. Cabin seats become
+			 * "Coach A - Upper Deck - A1" (upper) or "Coach A - A1" (lower).
+			 *
+			 * @param string $stored_seat Stored wbtm_seat value.
+			 * @param array  $cabin_info  Optional wbtm_cabin_info (cabin_name/is_upper).
+			 * @param string $sep         Separator between parts.
+			 * @return string
+			 */
+			public static function format_cabin_seat_label( $stored_seat, $cabin_info = array(), $sep = ' - ' ) {
+				$parts = self::parse_cabin_seat( $stored_seat );
+				if ( ! $parts ) {
+					return (string) $stored_seat;
+				}
+				// Prefer the stored deck flag when present (survives even if the
+				// identifier format ever changes); fall back to the parsed "dd_".
+				$is_upper = $parts['is_upper'];
+				if ( is_array( $cabin_info ) && array_key_exists( 'is_upper', $cabin_info ) ) {
+					$is_upper = ! empty( $cabin_info['is_upper'] );
+				}
+				$cabin_name = ( is_array( $cabin_info ) && ! empty( $cabin_info['cabin_name'] ) )
+					? $cabin_info['cabin_name']
+					: sprintf( __( 'Cabin %d', 'bus-ticket-booking-with-seat-reservation' ), $parts['cabin_index'] + 1 );
+				$bits = array( $cabin_name );
+				if ( $is_upper ) {
+					$bits[] = __( 'Upper Deck', 'bus-ticket-booking-with-seat-reservation' );
+				}
+				$bits[] = $parts['seat'];
+				return implode( $sep, $bits );
+			}
+
+			/**
+			 * Just the seat label with a deck suffix but no cabin name — for
+			 * surfaces that already print the cabin name separately.
+			 * "A1" (lower) or "A1 (Upper Deck)" (upper). Non-cabin seats unchanged.
+			 *
+			 * @param string $stored_seat
+			 * @param array  $cabin_info
+			 * @return string
+			 */
+			/**
+			 * Split a stored seat value into its display parts, for UIs that render the
+			 * deck as its own element (small text / badge) instead of baking "(Upper Deck)"
+			 * into the string. Non-cabin seats come back unchanged with is_upper = false.
+			 *
+			 * @param string $stored_seat Stored wbtm_seat value.
+			 * @param array  $cabin_info  Optional wbtm_cabin_info (cabin_name/is_upper).
+			 * @return array{seat:string,is_upper:bool,cabin_name:string}
+			 */
+			public static function cabin_seat_display_parts( $stored_seat, $cabin_info = array() ) {
+				$parts    = self::parse_cabin_seat( $stored_seat );
+				$is_upper = $parts ? $parts['is_upper'] : false;
+				// Prefer the stored deck flag when present — it survives even if the
+				// identifier format ever changes.
+				if ( is_array( $cabin_info ) && array_key_exists( 'is_upper', $cabin_info ) ) {
+					$is_upper = ! empty( $cabin_info['is_upper'] );
+				}
+				return array(
+					'seat'       => $parts ? $parts['seat'] : (string) $stored_seat,
+					'is_upper'   => (bool) $is_upper,
+					'cabin_name' => ( is_array( $cabin_info ) && ! empty( $cabin_info['cabin_name'] ) ) ? (string) $cabin_info['cabin_name'] : '',
+				);
+			}
+
+			public static function cabin_seat_short_label( $stored_seat, $cabin_info = array() ) {
+				$parts = self::parse_cabin_seat( $stored_seat );
+				if ( ! $parts ) {
+					return (string) $stored_seat;
+				}
+				$is_upper = $parts['is_upper'];
+				if ( is_array( $cabin_info ) && array_key_exists( 'is_upper', $cabin_info ) ) {
+					$is_upper = ! empty( $cabin_info['is_upper'] );
+				}
+				return $is_upper
+					? $parts['seat'] . ' (' . __( 'Upper Deck', 'bus-ticket-booking-with-seat-reservation' ) . ')'
+					: $parts['seat'];
 			}
 
 			/**
@@ -1003,7 +1704,7 @@
 				return max( 0, (float) $row[ $tkey ] );
 			}
 
-			public static function get_seat_price( $post_id, $start_route, $end_route, $seat_type = 0, $dd = false, $price_leg = 'outbound', $seat_name = '', $cabin_index = null ) {
+			public static function get_seat_price( $post_id, $start_route, $end_route, $seat_type = 0, $dd = false, $price_leg = 'outbound', $seat_name = '', $cabin_index = null, $journey_date = '' ) {
 				if ( $post_id && $start_route && $end_route ) {
 					$ticket_infos = self::get_ticket_info( $post_id, $start_route, $end_route, $price_leg );
 					if ( sizeof( $ticket_infos ) > 0 ) {
@@ -1024,12 +1725,31 @@
 									$seat_dd_increase = (int) WBTM_Global_Function::get_post_info( $post_id, 'wbtm_seat_dd_price_parcent', 0 );
 									$price            = $price + ( $price * $seat_dd_increase / 100 );
 								}
+								// Seasonal/date-based pricing (Pro): applied AFTER the per-seat
+								// override and double-decker % uplift above. $journey_date defaults
+								// to '' so any caller without date context degrades gracefully
+								// (no seasonal adjustment).
+								$price = apply_filters( 'wbtm_ticket_price', $price, $post_id, $journey_date, $requested_seat_type );
 								return $price;
 							}
 						}
 					}
 				}
 				return false;
+			}
+			/**
+			 * Whether an origin -> destination segment has a fare configured.
+			 *
+			 * get_seat_price() returns boolean false when no price row exists for the
+			 * OD pair (a configured free route returns numeric 0, not false), so this
+			 * cleanly distinguishes "not priced / not bookable" from "priced at 0".
+			 * Reuses get_seat_price(), so it honors the same return-leg / same-bus-return
+			 * fallbacks used everywhere else.
+			 *
+			 * @return bool True if bookable (a fare exists), false if unpriced.
+			 */
+			public static function route_price_configured( $post_id, $start_route, $end_route, $price_leg = 'outbound' ) {
+				return self::get_seat_price( $post_id, $start_route, $end_route, 0, false, $price_leg ) !== false;
 			}
 			public static function get_ex_service_price( $post_id, $service_name ) {
 				$show_extra_service = WBTM_Global_Function::get_post_info( $post_id, 'show_extra_service', 'no' );
@@ -1049,6 +1769,10 @@
 			}
 			//==========================//
 			public static function check_seat_in_cart( $bus_id, $bp, $dp, $bp_date, $seat_name ) {
+				if ( ! self::is_wc_active() ) {
+					// No WooCommerce: no cart exists, so nothing can be "in cart" yet.
+					return false;
+				}
 				$cart_items = WC()->cart->get_cart();
 				if ( sizeof( $cart_items ) > 0 ) {
 					foreach ( $cart_items as $cart_item ) {
@@ -1078,10 +1802,13 @@
 								foreach ( $cabin_seat_infos as $seat_info ) {
 									$cart_seat_name = array_key_exists( 'seat_name', $seat_info ) ? $seat_info['seat_name'] : '';
 									$cabin_index = array_key_exists( 'cabin_index', $seat_info ) ? $seat_info['cabin_index'] : '';
-													
-									// Create cabin-specific identifier for comparison
-									$cabin_seat_identifier = 'cabin_' . $cabin_index . '_' . $cart_seat_name;
-													
+
+									// Deck-scoped identifier (lower vs upper deck of a
+									// double-decker cabin), with legacy fallback.
+									$cabin_seat_identifier = ! empty( $seat_info['seat_identifier'] )
+										? $seat_info['seat_identifier']
+										: 'cabin_' . $cabin_index . '_' . $cart_seat_name;
+
 									if ( $cabin_seat_identifier == $seat_name ) {
 										return true;
 									}
@@ -1145,25 +1872,290 @@
 			}
 			public static function get_icon() {
 				$icon = WBTM_Global_Function::get_settings( 'wbtm_general_settings', 'icon', 'fas fa-bus' );
+				// Default bus icon as an SVG data URI. WP admin menus cannot render a
+				// FontAwesome class directly, so FA values fall back to this too.
+				$fallback = 'data:image/svg+xml;base64,' . base64_encode( '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20"><path fill="black" d="M5 2c-1.7 0-3 1.3-3 3v7c0 1.1.9 2 2 2v2h2v-2h8v2h2v-2c1.1 0 2-.9 2-2V5c0-1.7-1.3-3-3-3H5zm0 2h10c.6 0 1 .4 1 1v4H4V5c0-.6.4-1 1-1zm0 7a1.5 1.5 0 110 3 1.5 1.5 0 010-3zm10 0a1.5 1.5 0 110 3 1.5 1.5 0 010-3zM5 6h2v2H5V6zm4 0h6v2H9V6z"/></svg>' );
 				if ( $icon ) {
-					// If it's a dashicons class, return as-is for WP menu
+					// Uploaded image (icon_image stores the attachment ID) → resolve to URL.
+					// If the attachment was deleted, use the default icon.
+					if ( is_numeric( $icon ) ) {
+						$url = wp_get_attachment_url( (int) $icon );
+						return $url ? $url : $fallback;
+					}
+					// Dashicons class → WP menus render it natively.
 					if ( strpos( $icon, 'dashicons' ) === 0 ) {
 						return $icon;
 					}
-					// If it's a FontAwesome class (fa, fas, far, fab), convert to SVG data URI for WP menu
+					// FontAwesome class → not renderable by WP menus, use the bus SVG.
 					if ( preg_match( '/^(fa[srlbdt]?)\s+fa-/', $icon ) ) {
-						$svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20"><path fill="black" d="M5 2c-1.7 0-3 1.3-3 3v7c0 1.1.9 2 2 2v2h2v-2h8v2h2v-2c1.1 0 2-.9 2-2V5c0-1.7-1.3-3-3-3H5zm0 2h10c.6 0 1 .4 1 1v4H4V5c0-.6.4-1 1-1zm0 7a1.5 1.5 0 110 3 1.5 1.5 0 010-3zm10 0a1.5 1.5 0 110 3 1.5 1.5 0 010-3zM5 6h2v2H5V6zm4 0h6v2H9V6z"/></svg>';
-						return 'data:image/svg+xml;base64,' . base64_encode( $svg );
+						return $fallback;
 					}
-					// Otherwise return as-is (could be a data URI or URL)
+					// Otherwise it's already a data URI or image URL → use as-is.
 					return $icon;
 				}
-				// Fallback SVG bus icon
-				$svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20"><path fill="black" d="M5 2c-1.7 0-3 1.3-3 3v7c0 1.1.9 2 2 2v2h2v-2h8v2h2v-2c1.1 0 2-.9 2-2V5c0-1.7-1.3-3-3-3H5zm0 2h10c.6 0 1 .4 1 1v4H4V5c0-.6.4-1 1-1zm0 7a1.5 1.5 0 110 3 1.5 1.5 0 010-3zm10 0a1.5 1.5 0 110 3 1.5 1.5 0 010-3zM5 6h2v2H5V6zm4 0h6v2H9V6z"/></svg>';
-				return 'data:image/svg+xml;base64,' . base64_encode( $svg );
+				return $fallback;
+			}
+
+			public static function output_dynamic_menu_icon_css() {
+				$icon = WBTM_Global_Function::get_settings( 'wbtm_general_settings', 'icon', '' );
+				// Target all possible WP admin menu item IDs for this CPT
+				$item_ids = [
+					'#adminmenu #menu-posts-wbtm_bus .wp-menu-image',
+					'#adminmenu #toplevel_page_wbtm_bus .wp-menu-image',
+					'#adminmenu li.menu-top.wp-has-submenu.wp-menu-open .wp-menu-image',
+				];
+				$img_sel    = implode( ', ', array_map( function($s){ return $s . ' img'; }, $item_ids ) );
+				$before_sel = implode( ', ', $item_ids );
+
+				// ── FontAwesome class → render via :before + FA font ──
+				if ( $icon && preg_match( '/^(fa[srlbdt]?)\s+fa-(.+)$/', $icon, $m ) ) {
+					$style   = $m[1];
+					$unicode = self::fa_unicode( $m[2] );
+					if ( $unicode ) {
+						$weight = ( $style === 'fas' || $style === 'fa' ) ? 900 : 400;
+						echo '<style>'
+							. esc_html( $img_sel ) . ' { display: none !important; }'
+							. esc_html( $before_sel ) . ':before {'
+							. 'content: "\\' . esc_attr( $unicode ) . '" !important;'
+							. 'font-family: "Font Awesome 6 Free" !important;'
+							. 'font-weight: ' . esc_attr( (string) $weight ) . ' !important;'
+							. 'font-size: 20px !important;'
+							. 'padding-top: 4px !important;'
+							. '}'
+							. '</style>' . "\n";
+					}
+					return;
+				}
+
+				// ── Dashicons class ──
+				if ( $icon && strpos( $icon, 'dashicons' ) === 0 ) {
+					echo '<style>' . esc_html( $img_sel ) . ' { display: none !important; }'
+						. esc_html( $before_sel ) . '.dashicons-before:before {'
+						. 'content: "\\' . esc_attr( self::dashicon_unicode( $icon ) ) . '" !important;'
+						. 'font-family: dashicons !important; }'
+						. '</style>' . "\n";
+					return;
+				}
+
+				// ── Image URL / attachment ID / data URI ──
+				if ( $icon && ( filter_var( $icon, FILTER_VALIDATE_URL ) || strpos( $icon, 'data:image' ) === 0 || is_numeric( $icon ) ) ) {
+					if ( is_numeric( $icon ) ) {
+						$url = wp_get_attachment_url( (int) $icon );
+						if ( ! $url ) return;
+						$icon = $url;
+					}
+					echo '<style>'
+						. esc_html( $before_sel ) . '.dashicons-before:before { content: none !important; }'
+						. esc_html( $img_sel ) . ' { width: 20px !important; height: 20px !important; padding: 7px 0 0 !important; display: inline-block !important; }'
+						. '</style>' . "\n";
+					echo '<script>jQuery(function($){'
+						. 'var s=' . wp_json_encode( $img_sel ) . ';'
+						. '$(s).attr("src",' . wp_json_encode( $icon ) . ').show();'
+						. '});</script>' . "\n";
+					return;
+				}
+			}
+
+			private static function fa_unicode( $name ) {
+				// Frequently used Font Awesome icons — Unicode private-use area codes
+				$map = [
+					'bus' => 'f207', 'bus-simple' => 'f55e', 'bus-alt' => 'f55e',
+					'train' => 'f238', 'train-subway' => 'f239', 'train-tram' => 'f8b4',
+					'car' => 'f1b9', 'car-side' => 'f5e4', 'car-alt' => 'f5de',
+					'taxi' => 'f1ba', 'truck' => 'f0d1', 'truck-moving' => 'f4df',
+					'ship' => 'f21a', 'plane' => 'f072', 'plane-departure' => 'f5af',
+					'bicycle' => 'f206', 'motorcycle' => 'f21c', 'walking' => 'f554',
+					'shuttle-van' => 'f5b6', 'shuttle-space' => 'f197',
+					'ticket' => 'f145', 'ticket-alt' => 'f3ff', 'tickets' => 'e658',
+					'location-dot' => 'f3c5', 'map-marker-alt' => 'f3c5', 'map-marker' => 'f041',
+					'map-pin' => 'f276', 'map' => 'f279', 'location-arrow' => 'f124',
+					'route' => 'f4d7', 'road' => 'f018', 'signs-post' => 'f277',
+					'calendar' => 'f133', 'calendar-alt' => 'f073', 'calendar-days' => 'f073',
+					'calendar-check' => 'f274', 'calendar-plus' => 'f271', 'calendar-week' => 'f784',
+					'clock' => 'f017', 'clock-four' => 'f017', 'hourglass' => 'f254',
+					'user' => 'f007', 'users' => 'f0c0', 'user-check' => 'f4fc',
+					'user-plus' => 'f234', 'user-tie' => 'f508', 'address-card' => 'f2bb',
+					'id-card' => 'f2c2', 'id-badge' => 'f2c1', 'passport' => 'f5ab',
+					'credit-card' => 'f09d', 'credit-card-alt' => 'f283', 'money-bill' => 'f0d6',
+					'money-check' => 'f53c', 'dollar-sign' => 'f155', 'wallet' => 'f555',
+					'shopping-cart' => 'f07a', 'cart-shopping' => 'f07a', 'basket-shopping' => 'f291',
+					'store' => 'f54e', 'shop' => 'f54f', 'bag-shopping' => 'f290',
+					'gear' => 'f013', 'cog' => 'f013', 'gears' => 'f085', 'cogs' => 'f085',
+					'wrench' => 'f0ad', 'tools' => 'f7d9', 'screwdriver-wrench' => 'f7d9',
+					'sliders' => 'f1de', 'sliders-h' => 'f1de', 'toggle-on' => 'f205',
+					'check' => 'f00c', 'check-circle' => 'f058', 'check-square' => 'f14a',
+					'xmark' => 'f00d', 'times' => 'f00d', 'circle-xmark' => 'f057',
+					'exclamation' => 'f12a', 'exclamation-circle' => 'f06a', 'exclamation-triangle' => 'f071',
+					'triangle-exclamation' => 'f071', 'circle-exclamation' => 'f06a',
+					'info' => 'f129', 'info-circle' => 'f05a', 'circle-info' => 'f05a',
+					'question' => 'f128', 'question-circle' => 'f059', 'circle-question' => 'f059',
+					'plus' => '2b', 'plus-circle' => 'f055', 'minus' => 'f068', 'minus-circle' => 'f056',
+					'star' => 'f005', 'star-half' => 'f089', 'star-half-stroke' => 'f5c0',
+					'heart' => 'f004', 'thumbs-up' => 'f164', 'thumbs-down' => 'f165',
+					'home' => 'f015', 'house' => 'f015', 'building' => 'f1ad',
+					'globe' => 'f0ac', 'earth-americas' => 'f0ac', 'earth' => 'f57d',
+					'phone' => 'f095', 'phone-flip' => 'f879', 'envelope' => 'f0e0',
+					'at' => '40', 'hashtag' => '23', 'signal' => 'f012',
+					'wifi' => 'f1eb', 'bluetooth' => 'f293', 'bluetooth-b' => 'f294',
+					'battery-full' => 'f240', 'battery-three-quarters' => 'f241',
+					'battery-half' => 'f242', 'battery-quarter' => 'f243', 'battery-empty' => 'f244',
+					'plug' => 'f1e6', 'charging-station' => 'f5e7', 'gas-pump' => 'f52f',
+					'leaf' => 'f06c', 'tree' => 'f1bb', 'seedling' => 'f4d8',
+					'sun' => 'f185', 'moon' => 'f186', 'cloud' => 'f0c2', 'cloud-sun' => 'f6c4',
+					'snowflake' => 'f2dc', 'umbrella' => 'f0e9', 'bolt' => 'f0e7',
+					'fire' => 'f06d', 'shield' => 'f132', 'shield-halved' => 'f3ed',
+					'lock' => 'f023', 'unlock' => 'f09c', 'key' => 'f084',
+					'eye' => 'f06e', 'eye-slash' => 'f070', 'fingerprint' => 'f577',
+					'magnifying-glass' => 'f002', 'search' => 'f002', 'filter' => 'f0b0',
+					'bars' => 'f0c9', 'list' => 'f03a', 'table' => 'f0ce', 'grip' => 'f58d',
+					'print' => 'f02f', 'download' => 'f019', 'upload' => 'f093',
+					'cloud-arrow-up' => 'f0ee', 'cloud-arrow-down' => 'f0ed',
+					'link' => 'f0c1', 'paperclip' => 'f0c6', 'copy' => 'f0c5',
+					'paste' => 'f0ea', 'clipboard' => 'f328', 'scissors' => 'f0c4',
+					'trash' => 'f1f8', 'trash-can' => 'f2ed', 'trash-alt' => 'f2ed',
+					'pen' => 'f304', 'pen-to-square' => 'f044', 'edit' => 'f044',
+					'pencil' => 'f303', 'pencil-alt' => 'f303', 'eraser' => 'f12d',
+					'file' => 'f15b', 'file-lines' => 'f15c', 'file-alt' => 'f15c',
+					'file-pdf' => 'f1c1', 'file-word' => 'f1c2', 'file-excel' => 'f1c3',
+					'file-image' => 'f1c5', 'file-video' => 'f1c8', 'file-audio' => 'f1c7',
+					'file-csv' => 'f6dd', 'file-code' => 'f1c9', 'file-zipper' => 'f1c6',
+					'folder' => 'f07b', 'folder-open' => 'f07c', 'folder-plus' => 'f65e',
+					'image' => 'f03e', 'images' => 'f302', 'camera' => 'f030',
+					'video' => 'f03d', 'film' => 'f008', 'music' => 'f001',
+					'headphones' => 'f025', 'volume-high' => 'f028', 'volume-xmark' => 'f6a9',
+					'microphone' => 'f130', 'microphone-slash' => 'f131',
+					'desktop' => 'f108', 'laptop' => 'f109', 'tablet' => 'f3fa',
+					'mobile' => 'f3cd', 'mobile-screen' => 'f3cf', 'display' => 'e163',
+					'server' => 'f233', 'database' => 'f1c0', 'hard-drive' => 'f0a0',
+					'circle' => 'f111', 'square' => 'f0c8', 'ban' => 'f05e',
+					'play' => 'f04b', 'pause' => 'f04c', 'stop' => 'f04d',
+					'backward' => 'f04a', 'forward' => 'f04e', 'backward-step' => 'f048',
+					'forward-step' => 'f051', 'rotate' => 'f2f1', 'rotate-right' => 'f2f9',
+					'arrows-rotate' => 'f021', 'sync' => 'f021', 'refresh' => 'f021',
+					'arrow-right' => 'f061', 'arrow-left' => 'f060', 'arrow-up' => 'f062', 'arrow-down' => 'f063',
+					'chevron-right' => 'f054', 'chevron-left' => 'f053', 'chevron-up' => 'f077', 'chevron-down' => 'f078',
+					'angle-right' => 'f105', 'angle-left' => 'f104', 'angle-up' => 'f106', 'angle-down' => 'f107',
+					'caret-right' => 'f0da', 'caret-left' => 'f0d9', 'caret-up' => 'f0d8', 'caret-down' => 'f0d7',
+					'arrow-up-right-from-square' => 'f08e', 'external-link-alt' => 'f08e',
+					'spinner' => 'f110', 'circle-notch' => 'f1ce', 'compass' => 'f14e',
+					'bell' => 'f0f3', 'bell-slash' => 'f1f6', 'comment' => 'f075',
+					'comments' => 'f086', 'message' => 'f27a', 'envelope-open' => 'f2b6',
+					'rocket' => 'f135', 'paper-plane' => 'f1d8', 'tag' => 'f02b', 'tags' => 'f02c',
+					'bookmark' => 'f02e', 'book' => 'f02d', 'book-open' => 'f518',
+					'newspaper' => 'f1ea', 'scroll' => 'f70e', 'sticky-note' => 'f249',
+					'cube' => 'f1b2', 'cubes' => 'f1b3', 'box' => 'f466', 'boxes' => 'f468',
+					'inbox' => 'f01c', 'outbox' => 'e6bf', 'archive' => 'f187',
+					'palette' => 'f53f', 'paint-brush' => 'f1fc', 'droplet' => 'f043',
+					'bug' => 'f188', 'code' => 'f121', 'terminal' => 'f120',
+					'quote-right' => 'f10e', 'quote-left' => 'f10d', 'language' => 'f1ab',
+					'barcode' => 'f02a', 'qrcode' => 'f029', 'rss' => 'f09e',
+					'glasses' => 'f530', 'graduation-cap' => 'f19d', 'school' => 'f549',
+					'briefcase' => 'f0b1', 'suitcase' => 'f0f2', 'suitcase-rolling' => 'f5c1',
+					'gift' => 'f06b', 'award' => 'f559', 'trophy' => 'f091',
+					'hand' => 'f256', 'handshake' => 'f2b5', 'hand-holding-heart' => 'f4be',
+					'person' => 'f183', 'people-group' => 'e533', 'people-arrows' => 'e068',
+					'wheelchair' => 'f193', 'wheelchair-move' => 'e2ce', 'accessible-icon' => 'f368',
+					'child' => 'f1ae', 'baby' => 'f77c', 'dog' => 'f6d3', 'cat' => 'f6be',
+					'crow' => 'f520', 'fish' => 'f578', 'paw' => 'f1b0',
+					'smoking' => 'f48d', 'ban-smoking' => 'f54d', 'wine-glass' => 'f4e3',
+					'mug-saucer' => 'f0f4', 'coffee' => 'f0f4', 'beer-mug-empty' => 'f0fc',
+					'utensils' => 'f2e7', 'pizza-slice' => 'f818', 'hamburger' => 'f805',
+					'apple-whole' => 'f5d1', 'lemon' => 'f094', 'carrot' => 'f787',
+				];
+				return isset( $map[ $name ] ) ? $map[ $name ] : '';
+			}
+
+			private static function dashicon_unicode( $class ) {
+				$map = [
+					'dashicons-menu' => 'f333', 'dashicons-admin-site' => 'f319', 'dashicons-dashboard' => 'f226',
+					'dashicons-admin-post' => 'f109', 'dashicons-admin-media' => 'f104', 'dashicons-admin-links' => 'f103',
+					'dashicons-admin-page' => 'f105', 'dashicons-admin-comments' => 'f101', 'dashicons-admin-appearance' => 'f100',
+					'dashicons-admin-plugins' => 'f106', 'dashicons-admin-users' => 'f110', 'dashicons-admin-tools' => 'f107',
+					'dashicons-admin-settings' => 'f108', 'dashicons-admin-network' => 'f112', 'dashicons-admin-home' => 'f102',
+					'dashicons-admin-generic' => 'f111', 'dashicons-admin-collapse' => 'f148', 'dashicons-filter' => 'f536',
+					'dashicons-admin-customizer' => 'f540', 'dashicons-admin-multisite' => 'f541',
+					'dashicons-welcome-write-blog' => 'f119', 'dashicons-welcome-add-page' => 'f133', 'dashicons-welcome-view-site' => 'f115',
+					'dashicons-welcome-widgets-menus' => 'f116', 'dashicons-welcome-comments' => 'f117', 'dashicons-welcome-learn-more' => 'f118',
+					'dashicons-format-aside' => 'f123', 'dashicons-format-image' => 'f128', 'dashicons-format-gallery' => 'f161',
+					'dashicons-format-video' => 'f126', 'dashicons-format-status' => 'f130', 'dashicons-format-quote' => 'f122',
+					'dashicons-format-chat' => 'f125', 'dashicons-format-audio' => 'f127', 'dashicons-camera' => 'f306',
+					'dashicons-images-alt' => 'f232', 'dashicons-images-alt2' => 'f233', 'dashicons-video-alt' => 'f234',
+					'dashicons-video-alt2' => 'f235', 'dashicons-video-alt3' => 'f236', 'dashicons-media-archive' => 'f501',
+					'dashicons-media-audio' => 'f500', 'dashicons-media-code' => 'f499', 'dashicons-media-default' => 'f498',
+					'dashicons-media-document' => 'f497', 'dashicons-media-interactive' => 'f496', 'dashicons-media-spreadsheet' => 'f495',
+					'dashicons-media-text' => 'f491', 'dashicons-media-video' => 'f490', 'dashicons-playlist-audio' => 'f492',
+					'dashicons-playlist-video' => 'f493', 'dashicons-controls-play' => 'f522', 'dashicons-controls-pause' => 'f523',
+					'dashicons-controls-forward' => 'f519', 'dashicons-controls-skipforward' => 'f517', 'dashicons-controls-back' => 'f518',
+					'dashicons-controls-skipback' => 'f516', 'dashicons-controls-repeat' => 'f515', 'dashicons-controls-volumeon' => 'f521',
+					'dashicons-controls-volumeoff' => 'f520', 'dashicons-image-crop' => 'f165', 'dashicons-image-rotate' => 'f531',
+					'dashicons-image-rotate-left' => 'f166', 'dashicons-image-rotate-right' => 'f167', 'dashicons-image-flip-vertical' => 'f168',
+					'dashicons-image-flip-horizontal' => 'f169', 'dashicons-image-filter' => 'f533', 'dashicons-undo' => 'f171',
+					'dashicons-redo' => 'f172', 'dashicons-editor-bold' => 'f200', 'dashicons-editor-italic' => 'f201',
+					'dashicons-editor-ul' => 'f203', 'dashicons-editor-ol' => 'f204', 'dashicons-editor-quote' => 'f205',
+					'dashicons-editor-alignleft' => 'f206', 'dashicons-editor-aligncenter' => 'f207', 'dashicons-editor-alignright' => 'f208',
+					'dashicons-editor-insertmore' => 'f209', 'dashicons-editor-spellcheck' => 'f210', 'dashicons-editor-expand' => 'f211',
+					'dashicons-editor-contract' => 'f506', 'dashicons-editor-kitchensink' => 'f212', 'dashicons-editor-underline' => 'f213',
+					'dashicons-editor-justify' => 'f214', 'dashicons-editor-textcolor' => 'f215', 'dashicons-editor-paste-word' => 'f216',
+					'dashicons-editor-paste-text' => 'f217', 'dashicons-editor-removeformatting' => 'f218', 'dashicons-editor-video' => 'f219',
+					'dashicons-editor-customchar' => 'f220', 'dashicons-editor-outdent' => 'f221', 'dashicons-editor-indent' => 'f222',
+					'dashicons-editor-help' => 'f223', 'dashicons-editor-strikethrough' => 'f224', 'dashicons-editor-unlink' => 'f225',
+					'dashicons-editor-rtl' => 'f320', 'dashicons-editor-break' => 'f474', 'dashicons-editor-code' => 'f475',
+					'dashicons-editor-paragraph' => 'f476', 'dashicons-editor-table' => 'f535',
+					'dashicons-align-left' => 'f135', 'dashicons-align-right' => 'f136', 'dashicons-align-center' => 'f134',
+					'dashicons-align-none' => 'f138', 'dashicons-lock' => 'f160', 'dashicons-unlock' => 'f528',
+					'dashicons-calendar' => 'f145', 'dashicons-calendar-alt' => 'f508', 'dashicons-visibility' => 'f177',
+					'dashicons-hidden' => 'f530', 'dashicons-post-status' => 'f173', 'dashicons-edit' => 'f464',
+					'dashicons-trash' => 'f182', 'dashicons-sticky' => 'f537', 'dashicons-external' => 'f504',
+					'dashicons-arrow-up' => 'f142', 'dashicons-arrow-down' => 'f140', 'dashicons-arrow-right' => 'f139',
+					'dashicons-arrow-left' => 'f141', 'dashicons-arrow-up-alt' => 'f342', 'dashicons-arrow-down-alt' => 'f346',
+					'dashicons-arrow-right-alt' => 'f344', 'dashicons-arrow-left-alt' => 'f340', 'dashicons-arrow-up-alt2' => 'f343',
+					'dashicons-arrow-down-alt2' => 'f347', 'dashicons-arrow-right-alt2' => 'f345', 'dashicons-arrow-left-alt2' => 'f341',
+					'dashicons-sort' => 'f156', 'dashicons-leftright' => 'f229', 'dashicons-randomize' => 'f503',
+					'dashicons-list-view' => 'f163', 'dashicons-exerpt-view' => 'f164', 'dashicons-grid-view' => 'f509',
+					'dashicons-move' => 'f545', 'dashicons-share' => 'f237', 'dashicons-share-alt' => 'f240',
+					'dashicons-share-alt2' => 'f242', 'dashicons-twitter' => 'f301', 'dashicons-rss' => 'f303',
+					'dashicons-email' => 'f465', 'dashicons-email-alt' => 'f466', 'dashicons-facebook' => 'f304',
+					'dashicons-facebook-alt' => 'f305', 'dashicons-googleplus' => 'f462', 'dashicons-networking' => 'f325',
+					'dashicons-hammer' => 'f308', 'dashicons-art' => 'f309', 'dashicons-migrate' => 'f310',
+					'dashicons-performance' => 'f311', 'dashicons-universal-access' => 'f483', 'dashicons-universal-access-alt' => 'f507',
+					'dashicons-tickets' => 'f486', 'dashicons-nametag' => 'f484', 'dashicons-clipboard' => 'f481',
+					'dashicons-heart' => 'f487', 'dashicons-megaphone' => 'f488', 'dashicons-schedule' => 'f489',
+					'dashicons-wordpress' => 'f120', 'dashicons-wordpress-alt' => 'f324', 'dashicons-pressthis' => 'f157',
+					'dashicons-update' => 'f463', 'dashicons-screenoptions' => 'f180', 'dashicons-info' => 'f348',
+					'dashicons-cart' => 'f174', 'dashicons-feedback' => 'f175', 'dashicons-cloud' => 'f176',
+					'dashicons-translation' => 'f326', 'dashicons-tag' => 'f323', 'dashicons-category' => 'f318',
+					'dashicons-archive' => 'f480', 'dashicons-tagcloud' => 'f479', 'dashicons-text' => 'f478',
+					'dashicons-yes' => 'f147', 'dashicons-no' => 'f158', 'dashicons-no-alt' => 'f335',
+					'dashicons-plus' => 'f132', 'dashicons-plus-alt' => 'f502', 'dashicons-minus' => 'f460',
+					'dashicons-dismiss' => 'f153', 'dashicons-marker' => 'f159', 'dashicons-star-filled' => 'f155',
+					'dashicons-star-half' => 'f459', 'dashicons-star-empty' => 'f154', 'dashicons-flag' => 'f227',
+					'dashicons-warning' => 'f534', 'dashicons-location' => 'f230', 'dashicons-location-alt' => 'f231',
+					'dashicons-vault' => 'f178', 'dashicons-shield' => 'f332', 'dashicons-shield-alt' => 'f334',
+					'dashicons-sos' => 'f468', 'dashicons-search' => 'f179', 'dashicons-slides' => 'f181',
+					'dashicons-analytics' => 'f183', 'dashicons-chart-pie' => 'f184', 'dashicons-chart-bar' => 'f185',
+					'dashicons-chart-line' => 'f238', 'dashicons-chart-area' => 'f239', 'dashicons-groups' => 'f307',
+					'dashicons-businessman' => 'f338', 'dashicons-id' => 'f336', 'dashicons-id-alt' => 'f337',
+					'dashicons-products' => 'f312', 'dashicons-awards' => 'f313', 'dashicons-forms' => 'f314',
+					'dashicons-testimonial' => 'f473', 'dashicons-portfolio' => 'f322', 'dashicons-book' => 'f330',
+					'dashicons-book-alt' => 'f331', 'dashicons-download' => 'f316', 'dashicons-upload' => 'f317',
+					'dashicons-backup' => 'f321', 'dashicons-clock' => 'f469', 'dashicons-lightbulb' => 'f339',
+					'dashicons-microphone' => 'f482', 'dashicons-desktop' => 'f472', 'dashicons-laptop' => 'f547',
+					'dashicons-tablet' => 'f471', 'dashicons-smartphone' => 'f470', 'dashicons-phone' => 'f525',
+					'dashicons-index-card' => 'f510', 'dashicons-carrot' => 'f511', 'dashicons-building' => 'f512',
+					'dashicons-store' => 'f513', 'dashicons-album' => 'f514', 'dashicons-palmtree' => 'f527',
+					'dashicons-tickets-alt' => 'f524', 'dashicons-money' => 'f526', 'dashicons-smiley' => 'f328',
+					'dashicons-thumbs-up' => 'f529', 'dashicons-thumbs-down' => 'f542', 'dashicons-layout' => 'f538',
+					'dashicons-paperclip' => 'f546', 'dashicons-rest-api' => 'f124', 'dashicons-code-standards' => 'f13a',
+				];
+				return isset( $map[ $class ] ) ? $map[ $class ] : 'f333';
 			}
 
             public static function wbtm_left_filter_disppaly( $bus_types, $bus_titles, $start_routes, $filter_by_box, $left_filter_show ): void {
+                // Frontend Display settings (Global Settings → Frontend Display).
+                // Default 'show' keeps existing behavior; only an explicit 'hide' turns a filter off.
+                $fd_type     = WBTM_Global_Function::get_settings( 'wbtm_frontend_display_settings', 'show_filter_bus_type', 'show' ) !== 'hide';
+                $fd_operator = WBTM_Global_Function::get_settings( 'wbtm_frontend_display_settings', 'show_filter_bus_operator', 'show' ) !== 'hide';
+                $fd_boarding = WBTM_Global_Function::get_settings( 'wbtm_frontend_display_settings', 'show_filter_boarding_point', 'show' ) !== 'hide';
                 ?>
                 <div id="wbtm_bus_filter-options">
                     <div class="wbtm_left_filter_title_holder">
@@ -1175,7 +2167,7 @@
                         </div>
                     </div>
                     <div class="wbtm_left_filter_element_holder">
-                        <?php if( $left_filter_show['left_filter_type'] === 'on' && !empty( $bus_types ) ) {?>
+                        <?php if( $fd_type && $left_filter_show['left_filter_type'] === 'on' && !empty( $bus_types ) ) {?>
                         <div class="wbtm_bus_filter_items">
                                 <span class="wbtm_bus_toggle-header"><?php echo esc_html(WBTM_Translations::text_bus_type()); ?> <span class="wbtm_bus_toggle-icon"></span></span>
                                 <?php
@@ -1209,7 +2201,7 @@
                         <?php }
 						
 						
-                        if( $left_filter_show['left_filter_operator'] === 'on' && !empty( $bus_titles ) ) { ?>
+                        if( $fd_operator && $left_filter_show['left_filter_operator'] === 'on' && !empty( $bus_titles ) ) { ?>
                         <div class="wbtm_bus_filter_items">
                             <span class="wbtm_bus_toggle-header"><?php echo esc_html(WBTM_Translations::text_bus_operator()); ?> <span class="wbtm_bus_toggle-icon"></span></span>
                             <?php
@@ -1225,7 +2217,7 @@
                         </div>
                         <?php }
 						
-                        if( $left_filter_show['left_filter_boarding'] === 'on' && is_array( $start_routes ) && count( $start_routes ) >0 ){
+                        if( $fd_boarding && $left_filter_show['left_filter_boarding'] === 'on' && is_array( $start_routes ) && count( $start_routes ) >0 ){
                         ?>
                         <div class="wbtm_bus_filter_items">
                             <span class="wbtm_bus_toggle-header"><?php echo esc_html(WBTM_Translations::text_boarding_point()); ?> <span class="wbtm_bus_toggle-icon"></span></span>
@@ -1331,6 +2323,7 @@
 				$feature_ids = get_post_meta( $bus_id, 'wbbm_bus_features_term_id', true );
 				$term_condition = get_post_meta( $bus_id, 'wbtm_term_condition_list', true );
 				$gallery_images       = get_post_meta( $bus_id, 'wbtm_gallery_images', true );
+				$gallery_enabled      = get_post_meta( $bus_id, 'wbtm_gallery_enabled', true ) !== 'no';
 
 				if ( empty( $boarding_routes ) ) {
 					unset( $tabs['wbtm_bus_boarding_dropping'] );
@@ -1341,7 +2334,7 @@
 				if ( empty( $term_condition ) ) {
 					unset( $tabs['wbtm_bus_term_condition'] );
 				}
-				if ( empty( $gallery_images ) ) {
+				if ( empty( $gallery_images ) || ! $gallery_enabled ) {
 					unset( $tabs['wbtm_bus_image'] );
 				}
 				return $tabs;
@@ -1353,7 +2346,7 @@
 			?>
                 <div class="wbtm_bus_popup_links">
 					<?php foreach ( $popup_tabs as $key => $tab ):?>
-						<span class="wbtm_bus_popup_link" id="<?php echo esc_attr( $key );?>"  data-post-id="<?php echo $bus_id; ?>"><?php echo esc_html( $tab );?></span>
+						<span class="wbtm_bus_popup_link" id="<?php echo esc_attr( $key );?>"  data-post-id="<?php echo esc_attr( $bus_id ); ?>"><?php echo esc_html( $tab );?></span>
 					<?php endforeach ?>
                 </div>
             <?php

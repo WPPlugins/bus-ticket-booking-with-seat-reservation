@@ -1,4 +1,7 @@
 <?php
+
+if ( ! defined( 'ABSPATH' ) ) { die; }
+
 	if ( ! defined( 'ABSPATH' ) ) {
 		die;
 	} // Cannot access pages directly.
@@ -7,6 +10,8 @@
 			protected $settings_sections = array();
 			protected $settings_fields = array();
 			public function __construct() { }
+			public function get_sections() { return $this->settings_sections; }
+			public function get_fields()   { return $this->settings_fields; }
 			function set_sections( $sections ) {
 				$this->settings_sections = $sections;
 				return $this;
@@ -183,6 +188,24 @@
                 <fieldset>
                     <label class="roundSwitchLabel">
                         <input type="checkbox" name="<?php echo esc_attr( $name ); ?>" value="on" <?php echo esc_attr( $checked ); ?>>
+                        <span class="roundSwitch"></span>
+                    </label>
+                </fieldset>
+				<?php
+			}
+			function callback_toggle( $args ) {
+				// Show / Hide switch. A hidden "hide" field guarantees a value is
+				// always posted, so an unchecked toggle reliably saves as 'hide'
+				// instead of silently reverting to the default.
+				$std     = isset( $args['std'] ) ? $args['std'] : 'show';
+				$value   = WBTM_Global_Function::get_settings( $args['section'], $args['id'], $std );
+				$name    = $args['section'] . '[' . $args['id'] . ']';
+				$checked = ( $value === 'hide' ) ? '' : ' checked';
+				?>
+                <fieldset>
+                    <label class="roundSwitchLabel">
+                        <input type="hidden" name="<?php echo esc_attr( $name ); ?>" value="hide"/>
+                        <input type="checkbox" name="<?php echo esc_attr( $name ); ?>" value="show"<?php echo esc_attr( $checked ); ?>>
                         <span class="roundSwitch"></span>
                     </label>
                 </fieldset>

@@ -1,6 +1,6 @@
 <?php
 	/*
-	* @Author 		engr.sumonazma@gmail.com
+	* @Author 		MagePeople Team
 	* Copyright: 	mage-people.com
 	*/
 	if (!defined('ABSPATH')) {
@@ -62,21 +62,9 @@
                             <li data-tabs-target="#wbtm_bus_feature_settings">
                                 <span class="mi mi-features"></span><?php esc_html_e('Bus Feature', 'bus-ticket-booking-with-seat-reservation'); ?>
                             </li>
-							<?php if (is_plugin_active('mage-partial-payment-pro/mage_partial_pro.php')) { ?>
-                                <li data-tabs-target="#mp_pp_deposits_type">
-                                    <span class=""></span>&nbsp;&nbsp;<?php esc_html_e('Partial Payment', 'bus-ticket-booking-with-seat-reservation'); ?>
-                                </li>
-							<?php } ?>
                         </ul>
                         <div class="tabsContent tab-content">
 							<?php do_action('wbtm_add_settings_tab_content', $post_id); ?>
-							<?php if (is_plugin_active('mage-partial-payment-pro/mage_partial_pro.php')) { ?>
-                                <div class="tabsItem" data-tabs="#mp_pp_deposits_type">
-                                    <h5><?php esc_html_e('Partial Payment Settings : ', 'bus-ticket-booking-with-seat-reservation'); ?></h5>
-                                    <div class="divider"></div>
-									<?php //do_action('wcpp_partial_product_settings', get_post_custom($post_id)); ?>
-                                </div>
-							<?php } ?>
                         </div>
                     </div>
                 </div>
@@ -88,8 +76,6 @@
 					'wbtm_bus_category' => esc_html__('Please add your bus category', 'bus-ticket-booking-with-seat-reservation'),
 					'wbtm_reservation' => esc_html__('Turn on or off, bus seat registration', 'bus-ticket-booking-with-seat-reservation'),
 					'wbtm_reservation_tips' => esc_html__('By default Registration is ON but you can keep it off by switching this option', 'bus-ticket-booking-with-seat-reservation'),
-					'show_boarding_time' => esc_html__('By default Boarding Time is ON but you can keep it off by switching this option', 'bus-ticket-booking-with-seat-reservation'),
-					'show_dropping_time' => esc_html__('By default Dropping Time is ON but you can keep it off by switching this option', 'bus-ticket-booking-with-seat-reservation'),
 					'wbtm_seat_type_conf' => esc_html__('Please select your bus seat type . Default Without Seat Plan', 'bus-ticket-booking-with-seat-reservation'),
 					'wbtm_get_total_seat' => esc_html__('Please Type your bus total seat.', 'bus-ticket-booking-with-seat-reservation'),
 					'show_operational_on_day' => esc_html__('Select Particular Date or Repeated Date.', 'bus-ticket-booking-with-seat-reservation'),
@@ -192,21 +178,8 @@
 					}
 					update_post_meta($post_id, 'wbtm_off_dates', $_off_dates);
 					//**********************//
-					$off_schedules = [];
-					$from_dates = isset($_POST['wbtm_from_date']) ? array_map('sanitize_text_field', wp_unslash($_POST['wbtm_from_date'])) : [];
-					$to_dates = isset($_POST['wbtm_to_date']) ? array_map('sanitize_text_field', wp_unslash($_POST['wbtm_to_date'])) : [];
-					if (sizeof($from_dates) > 0) {
-						foreach ($from_dates as $key => $from_date) {
-							if ($from_date && $to_dates[$key]) {
-								$off_schedules[] = [
-									'from_date' => $from_date,
-									'to_date' => $to_dates[$key],
-								];
-							}
-						}
-					}
-					update_post_meta($post_id, 'wbtm_offday_schedule', $off_schedules);
-					//***********************************//
+					// Off-day date ranges (live mechanism; the deprecated
+					// 'wbtm_offday_schedule' duplicate that nothing fed/ read was removed).
 					$from_dates = isset($_POST['wbtm_from_off_date']) ? array_map('sanitize_text_field', wp_unslash($_POST['wbtm_from_off_date'])) : [];
 					$to_dates = isset($_POST['wbtm_to_off_date']) ? array_map('sanitize_text_field', wp_unslash($_POST['wbtm_to_off_date'])) : [];
 					$off_date_ranges = [];
@@ -269,7 +242,12 @@
 						$route_direction = array_values(array_unique($route_direction));
 					}
 
-					$same_return = (isset($_POST['wbtm_same_bus_return_enabled']) && sanitize_text_field(wp_unslash($_POST['wbtm_same_bus_return_enabled'])) === 'yes') ? 'yes' : 'no';
+					// Truthy check (not a strict 'yes' match): the toggle now uses the
+					// shared WBTM_Custom_Layout::switch_button() component, whose
+					// checkbox has no explicit value attribute and so submits the
+					// browser default "on" when checked — same pattern every other
+					// switch_button()-driven field in this file already uses.
+					$same_return = (isset($_POST['wbtm_same_bus_return_enabled']) && sanitize_text_field(wp_unslash($_POST['wbtm_same_bus_return_enabled']))) ? 'yes' : 'no';
 					update_post_meta($post_id, 'wbtm_same_bus_return_enabled', $same_return);
 
 					if ($same_return === 'yes' && sizeof($route_direction) > 1) {
@@ -472,6 +450,14 @@
 					$cabin_rows = isset($_POST['wbtm_cabin_rows']) ? array_map('sanitize_text_field', wp_unslash($_POST['wbtm_cabin_rows'])) : [];
 					$cabin_cols = isset($_POST['wbtm_cabin_cols']) ? array_map('sanitize_text_field', wp_unslash($_POST['wbtm_cabin_cols'])) : [];
 					$cabin_price_multipliers = isset($_POST['wbtm_cabin_price_multiplier']) ? array_map('sanitize_text_field', wp_unslash($_POST['wbtm_cabin_price_multiplier'])) : [];
+					// Per-cabin upper deck (double-decker coach). upper_enabled is an
+					// indexed checkbox array (like wbtm_cabin_enabled — unchecked
+					// boxes never submit); upper rows/cols are parallel arrays that
+					// stay index-aligned because every cabin always renders one each.
+					$cabin_upper_enabled = isset($_POST['wbtm_cabin_upper_enabled']) ? array_map('sanitize_text_field', wp_unslash($_POST['wbtm_cabin_upper_enabled'])) : [];
+					$cabin_rows_dd = isset($_POST['wbtm_cabin_rows_dd']) ? array_map('sanitize_text_field', wp_unslash($_POST['wbtm_cabin_rows_dd'])) : [];
+					$cabin_cols_dd = isset($_POST['wbtm_cabin_cols_dd']) ? array_map('sanitize_text_field', wp_unslash($_POST['wbtm_cabin_cols_dd'])) : [];
+					$cabin_upper_multipliers = isset($_POST['wbtm_cabin_upper_price_multiplier']) ? array_map('sanitize_text_field', wp_unslash($_POST['wbtm_cabin_upper_price_multiplier'])) : [];
 					$cabin_config = [];
 					for ($i = 0; $i < $cabin_count; $i++) {
 						$cabin_config[] = [
@@ -479,7 +465,11 @@
 							'enabled' => isset($cabin_enabled[$i]) ? 'yes' : 'no',
 							'rows' => intval($cabin_rows[$i] ?? 0),
 							'cols' => intval($cabin_cols[$i] ?? 0),
-							'price_multiplier' => floatval($cabin_price_multipliers[$i] ?? 1.0)
+							'price_multiplier' => floatval($cabin_price_multipliers[$i] ?? 1.0),
+							'upper_enabled' => isset($cabin_upper_enabled[$i]) ? 'yes' : 'no',
+							'upper_rows' => intval($cabin_rows_dd[$i] ?? 0),
+							'upper_cols' => intval($cabin_cols_dd[$i] ?? 0),
+							'upper_price_multiplier' => floatval($cabin_upper_multipliers[$i] ?? 1.0)
 						];
 					}
 					update_post_meta($post_id, 'wbtm_cabin_config', $cabin_config);
@@ -487,8 +477,19 @@
 					if ($cabin_mode_enabled === 'yes') {
 						$total_seat = 0;
 						$has_enabled_cabin = false;
-						$enable_rotation = WBTM_Global_Function::get_post_info($post_id, 'wbtm_enable_seat_rotation');
 						foreach ($cabin_config as $cabin_index => $cabin) {
+							// Each cabin has its own independent rotation toggle — mirrors
+							// the lower/upper deck pattern (wbtm_enable_seat_rotation /
+							// wbtm_enable_seat_rotation_dd), never shared across cabins.
+							// Saved before the enabled-cabin skip below so a disabled
+							// cabin's toggle state is preserved for when it's re-enabled.
+							$enable_rotation = isset($_POST['wbtm_enable_seat_rotation_cabin_' . $cabin_index]) && sanitize_text_field(wp_unslash($_POST['wbtm_enable_seat_rotation_cabin_' . $cabin_index])) ? 'yes' : 'no';
+							update_post_meta($post_id, 'wbtm_enable_seat_rotation_cabin_' . $cabin_index, $enable_rotation);
+							// Upper-deck rotation toggle — saved before the enabled-cabin
+							// skip below (same reasoning as the lower deck above) so a
+							// disabled cabin keeps its upper-deck rotation state.
+							$up_enable_rotation = isset($_POST['wbtm_enable_seat_rotation_cabin_dd_' . $cabin_index]) && sanitize_text_field(wp_unslash($_POST['wbtm_enable_seat_rotation_cabin_dd_' . $cabin_index])) ? 'yes' : 'no';
+							update_post_meta($post_id, 'wbtm_enable_seat_rotation_cabin_dd_' . $cabin_index, $up_enable_rotation);
 							if (($cabin['enabled'] ?? 'yes') !== 'yes')
 								continue;
 							$has_enabled_cabin = true;
@@ -533,6 +534,54 @@
 								}
 							}
 							update_post_meta($post_id, 'wbtm_cabin_seats_info_' . $cabin_index, $cabin_seat_info);
+							// ---- Upper deck of this cabin (double-decker coach) ----
+							// Mirrors the lower-deck grid save above, but reads the
+							// "_dd_" seat inputs and stores under wbtm_cabin_seats_info_dd_{index}.
+							// Its seats add to the same $total_seat accumulator so the bus's
+							// available-seat math counts both decks.
+							if (($cabin['upper_enabled'] ?? 'no') === 'yes') {
+								$up_rows = $cabin['upper_rows'] ?? 0;
+								$up_cols = $cabin['upper_cols'] ?? 0;
+								$cabin_up_seat_info = [];
+								if ($up_rows > 0 && $up_cols > 0) {
+									for ($j = 1; $j <= $up_cols; $j++) {
+										$up_col_infos = isset($_POST['wbtm_cabin_' . $cabin_index . '_dd_seat' . $j])
+											? array_map('sanitize_text_field', wp_unslash((array) $_POST['wbtm_cabin_' . $cabin_index . '_dd_seat' . $j]))
+											: null;
+										$up_col_rotation_infos = isset($_POST['wbtm_cabin_' . $cabin_index . '_dd_seat' . $j . '_rotation'])
+											? array_map('sanitize_text_field', wp_unslash((array) $_POST['wbtm_cabin_' . $cabin_index . '_dd_seat' . $j . '_rotation']))
+											: null;
+										if ($up_col_infos === null) {
+											$up_col_infos = [];
+										} elseif (is_array($up_col_infos)) {
+											$up_col_infos = array_values($up_col_infos);
+										} else {
+											$up_col_infos = [$up_col_infos];
+										}
+										if ($up_col_rotation_infos === null) {
+											$up_col_rotation_infos = [];
+										} elseif (is_array($up_col_rotation_infos)) {
+											$up_col_rotation_infos = array_values($up_col_rotation_infos);
+										} else {
+											$up_col_rotation_infos = [$up_col_rotation_infos];
+										}
+										for ($i = 0; $i < $up_rows; $i++) {
+											if (isset($up_col_infos[$i])) {
+												$seat_value = WBTM_Seat_Configuration::normalize_saved_seat_value($up_col_infos[$i]);
+												$rotation_value = $up_col_rotation_infos[$i] ?? '0';
+												$cabin_up_seat_info[$i]['cabin_' . $cabin_index . '_dd_seat' . $j] = $seat_value;
+												if ($up_enable_rotation == 'yes') {
+													$cabin_up_seat_info[$i]['cabin_' . $cabin_index . '_dd_seat' . $j . '_rotation'] = $rotation_value;
+												}
+												if ($seat_value && !WBTM_Seat_Configuration::is_non_seat_item($seat_value)) {
+													$total_seat++;
+												}
+											}
+										}
+									}
+								}
+								update_post_meta($post_id, 'wbtm_cabin_seats_info_dd_' . $cabin_index, $cabin_up_seat_info);
+							}
 						}
 						if ($has_enabled_cabin) {
 							update_post_meta($post_id, 'wbtm_get_total_seat', $total_seat);
@@ -686,7 +735,6 @@
 					$extra_count = count($extra_names);
 					for ($i = 0; $i < $extra_count; $i++) {
 						if ($extra_names[$i] && $extra_price[$i] && $extra_qty[$i] > 0) {
-							//$new_extra_service[$i]['option_icon'] = $extra_icon[$i] ?? '';
 							$new_extra_service[$i]['option_name'] = $extra_names[$i];
 							$new_extra_service[$i]['option_price'] = $extra_price[$i];
 							$new_extra_service[$i]['option_qty'] = $extra_qty[$i];
@@ -705,7 +753,6 @@
 					update_post_meta($post_id, '_tax_class', $tax_class);
 				}
 				do_action('wbtm_settings_save', $post_id);
-				//do_action('wcpp_partial_settings_saved', $post_id);
 			}
 		}
 		new WBTM_Settings();

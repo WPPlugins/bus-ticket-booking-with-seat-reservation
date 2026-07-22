@@ -1,8 +1,8 @@
 === Bus Ticket Booking with Seat Reservation ===
-Contributors: magepeopleteam, aamahin , hamidxazad
+Contributors: magepeopleteam, aamahin
 Tags: bus ticket booking with seat reservation,bus ticket booking for wordpress, woocommerce seat reservation for wordpress woocommerce
 Requires at least: 4.5
-Stable tag: 5.7.2
+Stable tag: 5.9.0
 Tested up to: 6.9
 Requires PHP: 7.0
 License: GPLv2 or later
@@ -22,7 +22,7 @@ Enjoy hassle-free payments, Customize unique routes, set dynamic prices, and per
 ## Explore The Demo:
 &#9989;  [Live Demo for Transportation with Seat Plan](https://bus.mage-people.com/)
 &#9989;  [Live Demo for Transportation without Seat Plan ](https://withoutseatplan.mage-people.com/)
-&#9989;  [Online Documentation](https://docs.mage-people.com/bus-ticket-booking-with-seat-reservation/)
+&#9989;  [Online Documentation](https://docs.mage-people.com/plugins/wpbusticketly/overview)
 &#9989;  [Buy PRO Addon](https://mage-people.com/product/addon-bus-ticket-booking-with-seat-reservation-pro/)
 
 
@@ -33,6 +33,9 @@ The Mage team has innovated a data-driven solution, simplifying ticket and reser
 
 ## Let's Uncover What WpBusTicketly Offers You
 
+
+* **Ticket Sale Cut-off (New)**
+Automatically stop selling tickets a set time before each departure — choose a fixed number of hours before the bus leaves (e.g. 12 hours), or a specific time on a day before departure (e.g. 10:00 PM the night before). Closed trips are hidden from search and blocked at checkout, so you always have enough time to plan routes and prepare for every passenger.
 
 * **Search and Filter**
 Users can search for bus routes based on their origin, destination, and preferred travel dates. Advanced filtering options enhance the experience for a personalized journey.
@@ -55,8 +58,8 @@ Experience efficient booking management with our unique plugin. Website owners e
 * **Dynamic Intermediate Route Allocation**
 Leverage our unique feature for fluid transitions. Seats become instantly available for the next customer upon drop-off or arrival, ensuring an efficient booking process.
 
-* **Cabin Booking Fucntionalities for train**
-You can add cabin for each train and sell cabin based seat selling also for train.
+* **Cabin & Double-Decker Coach Booking (New)**
+Add multiple cabins or coaches to a train or bus and sell seats cabin by cabin. Each cabin can now be double-decker too — give it an Upper Deck alongside its Lower Deck, design each deck with the full seat editor, and price the two decks independently. Passengers switch between Lower and Upper Deck with a tab and pick their seat on either level, and the chosen deck is shown on every ticket, list, PDF and export.
 
 
 * **Automated Email Notifications**
@@ -392,3 +395,34 @@ Seat number rotation stopped
 * 10 Free Plugin docs and 12 PRO Addon docs with visual distinction
 * Shortcode reference table updated with PRO shortcodes
 
+= 5.9.0 =
+*Release Date - 22 Jul 2026*
+
+**Ticket Sale Cut-off (New)**
+* Automatically stop selling tickets a set time before each departure, so you have time to plan routes and get every shuttle out on schedule
+* Two cut-off styles: a fixed number of hours before departure (e.g. sales close 12 hours before), or a specific clock time on a day before departure (e.g. 10:00 PM the night before)
+* Enforced everywhere — closed trips are hidden from search results and blocked at checkout across WooCommerce, direct booking and admin counter sales
+* New "Ticket Sale Cut-off" control under General Settings → Booking behavior; disabled by default so existing sites are unaffected
+* The settings screen reveals only the fields relevant to the cut-off style you pick
+
+**Bus Stop Rename — No More Broken Routes**
+* Renaming a Bus Stop (for example, adding a gate number to the name) no longer breaks its route or fare configuration — the stop no longer has to be rebuilt from scratch
+* The old name is migrated automatically to the new one across every bus's route stops, fare table and existing bookings
+* Prevents a rename from silently reopening already-booked seats, avoiding accidental double-booking
+
+**Booking List**
+* New "Booked by" badge marks counter / admin-created bookings with the staff member's name, so they're easy to tell apart from customers' own checkouts
+
+**Double-Decker Cabins (New)**
+* Cabins and coaches can now be double-decker — each cabin gets its own optional Upper Deck alongside its Lower Deck, perfect for double-decker buses and train carriages
+* Build each deck independently with the full seat editor (seat templates, drag-and-drop doors/toilets/driver, rotation and add/remove rows) in both the classic and modern bus editors
+* Set a different price for each deck — separate Lower Deck and Upper Deck price multipliers per cabin, so an upper-deck seat can cost more (or less) than a lower-deck one
+* On the booking page, passengers switch between Lower Deck and Upper Deck with a simple tab inside the cabin and pick seats on either deck
+* Upper- and lower-deck seats are tracked separately end-to-end, so the same seat number on each deck never clashes for availability, holds, cart or orders
+* The chosen deck is shown everywhere the seat appears — Booking List, Passenger List, PDF tickets, thermal tickets, email, admin counter orders, the booking calendar and CSV exports (e.g. "Coach A - Upper Deck - 3")
+* Fully backward compatible — existing single-deck cabins and all past bookings are unchanged; a cabin only becomes double-decker when you turn its Upper Deck on
+
+**Seat Editor Improvements**
+* "Without Seat Plan" can no longer be selected while Multiple Cabin/Coach mode is on (cabins require a seat plan) — the option is clearly disabled instead of silently reverting
+* Drag-and-drop now works immediately on freshly added seat rows in the cabin and deck editors
+* Admin and booking-page assets are versioned by file change time, so editor and seat-plan updates are never served from a stale browser cache

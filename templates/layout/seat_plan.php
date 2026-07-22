@@ -1,6 +1,6 @@
 <?php
 	/*
-* @Author 		engr.sumonazma@gmail.com
+* @Author 		MagePeople Team
 * Copyright: 	mage-people.com
 */
 	if (!defined('ABSPATH')) {
@@ -94,6 +94,26 @@
             return $items[strtolower(trim($value))] ?? null;
         }
     }
+    if (!function_exists('wbtm_render_seat_legend_check')) {
+        function wbtm_render_seat_legend_check() {
+            ?>
+            <div class="wbtm_seat_legend">
+                <span class="wbtm_seat_legend_item">
+                    <i class="wbtm_seat_legend_swatch is_available"></i>
+                    <?php esc_html_e('Available', 'bus-ticket-booking-with-seat-reservation'); ?>
+                </span>
+                <span class="wbtm_seat_legend_item">
+                    <i class="wbtm_seat_legend_swatch is_selected"></i>
+                    <?php esc_html_e('Selected', 'bus-ticket-booking-with-seat-reservation'); ?>
+                </span>
+                <span class="wbtm_seat_legend_item">
+                    <i class="wbtm_seat_legend_swatch is_booked"></i>
+                    <?php esc_html_e('Booked', 'bus-ticket-booking-with-seat-reservation'); ?>
+                </span>
+            </div>
+            <?php
+        }
+    }
 
     if ($has_cabin_seat_plan || (sizeof($seat_infos) > 0 && $seat_row > 0 && $seat_column > 0)) {
     //		$date = $_POST['date'] ?? '';
@@ -133,7 +153,13 @@
                 <div class="wbtm_seat_plan_area">
                     <?php if ($has_cabin_seat_plan) { ?>
                         <?php
-                        // Render cabin seat plans
+                        // Render cabin seat plans. Accordion: only the first cabin that
+                        // actually renders (some are skipped below for being disabled or
+                        // having no seat layout) starts open — the rest start collapsed,
+                        // matching the click handler in wbtm_global.js which keeps only
+                        // one cabin open at a time within a given .wbtm_seat_plan_area.
+                        // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound
+                        $wbtm_rendered_cabin_count = 0;
                         // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound
                         foreach ($cabin_config as $cabin_index => $cabin) {
                             if (($cabin['enabled'] ?? 'yes') !== 'yes') continue;
@@ -149,8 +175,11 @@
                             $cabin_seat_infos = WBTM_Global_Function::get_post_info($post_id, 'wbtm_cabin_seats_info_' . $cabin_index, []);
 
                             if ($cabin_rows > 0 && $cabin_cols > 0 && !empty($cabin_seat_infos)) {
+                                // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound
+                                $wbtm_cabin_is_first = ($wbtm_rendered_cabin_count === 0);
+                                $wbtm_rendered_cabin_count++;
                                 ?>
-                                <div class="wbtm_cabin_section">
+                                <div class="wbtm_cabin_section <?php echo $wbtm_cabin_is_first ? 'expanded' : 'collapsed'; ?>">
                                     <div class="wbtm_cabin_header wbtm_cabin_toggle" data-cabin-index="<?php echo esc_attr($cabin_index); ?>" style="cursor: pointer;">
                                         <div class="wbtm_cabin_title_container">
                                             <h4 class="wbtm_cabin_title" id="cabin-<?php echo esc_attr($cabin_index); ?>-title"><?php echo esc_html($cabin_name); ?></h4>
@@ -177,13 +206,33 @@
                                             <?php endif; ?>
                                         </div>
                                         <div class="wbtm_cabin_toggle_icon">
-                                            <span class="wbtm_toggle_arrow" aria-label="Toggle cabin seats">▼</span>
+                                            <span class="wbtm_toggle_arrow" aria-label="Toggle cabin seats"><?php echo $wbtm_cabin_is_first ? '▲' : '▼'; ?></span>
                                         </div>
                                     </div>
 
-                                    <div class="wbtm_cabin_seat_plan ovAuto" style="display: none;" aria-expanded="false" role="region" aria-labelledby="cabin-<?php echo esc_attr($cabin_index); ?>-title" data-cabin-index="<?php echo esc_attr($cabin_index); ?>">
+                                    <div class="wbtm_cabin_seat_plan ovAuto" style="<?php echo $wbtm_cabin_is_first ? '' : 'display: none;'; ?>" aria-expanded="<?php echo $wbtm_cabin_is_first ? 'true' : 'false'; ?>" role="region" aria-labelledby="cabin-<?php echo esc_attr($cabin_index); ?>-title" data-cabin-index="<?php echo esc_attr($cabin_index); ?>">
                                         <input type="hidden" name="wbtm_selected_seat_cabin_<?php echo esc_attr($cabin_index); ?>" value=""/>
                                         <input type="hidden" name="wbtm_selected_seat_type_cabin_<?php echo esc_attr($cabin_index); ?>" value=""/>
+                                        <?php
+                                            // Upper deck of this cabin (double-decker coach), if configured.
+                                            // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound
+                                            $wbtm_cabin_has_upper    = (($cabin['upper_enabled'] ?? 'no') === 'yes');
+                                            // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound
+                                            $cabin_up_cols           = intval($cabin['upper_cols'] ?? 0);
+                                            // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound
+                                            $cabin_up_seat_infos     = $wbtm_cabin_has_upper ? WBTM_Global_Function::get_post_info($post_id, 'wbtm_cabin_seats_info_dd_' . $cabin_index, []) : [];
+                                            // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound
+                                            $wbtm_cabin_render_upper = ($wbtm_cabin_has_upper && $cabin_up_cols > 0 && !empty($cabin_up_seat_infos));
+                                        ?>
+                                        <?php if ($wbtm_cabin_render_upper): ?>
+                                            <input type="hidden" name="wbtm_selected_seat_cabin_dd_<?php echo esc_attr($cabin_index); ?>" value=""/>
+                                            <input type="hidden" name="wbtm_selected_seat_type_cabin_dd_<?php echo esc_attr($cabin_index); ?>" value=""/>
+                                            <div class="wbtm_cabin_deck_tabs">
+                                                <button type="button" class="wbtm_cabin_deck_tab wbtm_cabin_deck_tab_active" data-deck="lower"><?php esc_html_e('Lower Deck', 'bus-ticket-booking-with-seat-reservation'); ?></button>
+                                                <button type="button" class="wbtm_cabin_deck_tab" data-deck="upper"><?php esc_html_e('Upper Deck', 'bus-ticket-booking-with-seat-reservation'); ?></button>
+                                            </div>
+                                        <?php endif; ?>
+                                        <div class="wbtm_deck_pane wbtm_deck_pane_lower" data-deck="lower">
                                         <table>
                                             <thead>
                                             <tr>
@@ -214,10 +263,14 @@
                                                                 // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound
                                                                 $ns_data = wbtm_get_non_seat_data_check($seat_name);
                                                             ?>
-                                                                <td class="wbtm_non_seat_item" title="<?php echo esc_attr($ns_data['label']); ?>">
-                                                                    <span class="wbtm_non_seat_icon fas <?php echo esc_attr($ns_data['icon']); ?>"></span>
-                                                                    <span class="wbtm_non_seat_label"><?php echo esc_html($ns_data['label']); ?></span>
-                                                                </td>
+                                                                <?php if (strtolower(trim($seat_name)) === 'aisle'): ?>
+                                                                    <td class="wbtm_aisle_blank"></td>
+                                                                <?php else: ?>
+                                                                    <td class="wbtm_non_seat_item" title="<?php echo esc_attr($ns_data['label']); ?>">
+                                                                        <span class="wbtm_non_seat_icon fas <?php echo esc_attr($ns_data['icon']); ?>"></span>
+                                                                        <span class="wbtm_non_seat_label"><?php echo esc_html($ns_data['label']); ?></span>
+                                                                    </td>
+                                                                <?php endif; ?>
                                                             <?php else: ?>
                                                                 <?php
                                                                 // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound
@@ -236,7 +289,7 @@
                                                                 // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound
                                                                 $is_in_cart = !$is_booked && (WBTM_Functions::check_seat_in_cart($post_id, $start_route, $end_route, $date, $cabin_seat_identifier) || WBTM_Functions::check_seat_in_cart($post_id, $start_route, $end_route, $date, $seat_name));
                                                                 // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound
-                                                                $cell_base_cabin = WBTM_Functions::get_seat_price($post_id, $start_route, $end_route, $ticket_infos[0]['type'], false, $wbtm_pl, $seat_name, $cabin_index);
+                                                                $cell_base_cabin = WBTM_Functions::get_seat_price($post_id, $start_route, $end_route, $ticket_infos[0]['type'], false, $wbtm_pl, $seat_name, $cabin_index, $date);
                                                                 if ($cell_base_cabin === false) {
                                                                     $cell_base_cabin = 0;
                                                                 }
@@ -274,7 +327,7 @@
                                                                                         foreach ($ticket_infos as $key => $ticket_info): ?>
                                                                                             <?php
                                                                                             // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound
-                                                                                            $cell_t_cabin = WBTM_Functions::get_seat_price($post_id, $start_route, $end_route, $ticket_info['type'], false, $wbtm_pl, $seat_name, $cabin_index);
+                                                                                            $cell_t_cabin = WBTM_Functions::get_seat_price($post_id, $start_route, $end_route, $ticket_info['type'], false, $wbtm_pl, $seat_name, $cabin_index, $date);
                                                                                             if ($cell_t_cabin === false) {
                                                                                                 $cell_t_cabin = 0;
                                                                                             }
@@ -288,7 +341,7 @@
                                                                                             >
                                                                                                 <span><?php echo esc_html($ticket_info['name']); ?></span>
                                                                                                 -
-                                                                                                <span><?php echo wp_kses_post( wc_price( $ticket_price ) ); ?></span>
+                                                                                                <span><?php echo wp_kses_post( WBTM_Global_Function::format_price( $ticket_price ) ); ?></span>
                                                                                             </li>
                                                                                         <?php endforeach; ?>
                                                                                     </ul>
@@ -306,11 +359,27 @@
                                             <?php endforeach; ?>
                                             </tbody>
                                         </table>
+                                        </div>
+                                        <?php if ($wbtm_cabin_render_upper): ?>
+                                        <div class="wbtm_deck_pane wbtm_deck_pane_upper" data-deck="upper" style="display: none;">
+                                            <?php
+                                                // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound
+                                                $wbtm_grid_cabin_index      = $cabin_index;
+                                                // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound
+                                                $wbtm_grid_cols             = $cabin_up_cols;
+                                                // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound
+                                                $wbtm_grid_seat_infos       = $cabin_up_seat_infos;
+                                                // Upper deck is priced by its OWN multiplier so it can differ from the lower deck.
+                                                // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound
+                                                $wbtm_grid_price_multiplier = isset($cabin['upper_price_multiplier']) ? floatval($cabin['upper_price_multiplier']) : 1.0;
+                                                // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound
+                                                $wbtm_grid_deck             = 'upper';
+                                                require WBTM_Functions::template_path('layout/cabin_seat_grid.php');
+                                            ?>
+                                        </div>
+                                        <?php endif; ?>
+                                        <?php wbtm_render_seat_legend_check(); ?>
                                     </div>
-
-                                    <?php if (sizeof($cabin_config) > 1): ?>
-                                        <div class="wbtm_cabin_separator"></div>
-                                    <?php endif; ?>
                                 </div>
                                 <?php
                             }
@@ -351,10 +420,14 @@
                                                     // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound
                                                     $ns_data_lower = wbtm_get_non_seat_data_check($seat_name);
                                                 ?>
-                                                    <td class="wbtm_non_seat_item" title="<?php echo esc_attr($ns_data_lower['label']); ?>">
-                                                        <span class="wbtm_non_seat_icon fas <?php echo esc_attr($ns_data_lower['icon']); ?>"></span>
-                                                        <span class="wbtm_non_seat_label"><?php echo esc_html($ns_data_lower['label']); ?></span>
-                                                    </td>
+                                                    <?php if (strtolower(trim($seat_name)) === 'aisle') { ?>
+                                                        <td class="wbtm_aisle_blank"></td>
+                                                    <?php } else { ?>
+                                                        <td class="wbtm_non_seat_item" title="<?php echo esc_attr($ns_data_lower['label']); ?>">
+                                                            <span class="wbtm_non_seat_icon fas <?php echo esc_attr($ns_data_lower['icon']); ?>"></span>
+                                                            <span class="wbtm_non_seat_label"><?php echo esc_html($ns_data_lower['label']); ?></span>
+                                                        </td>
+                                                    <?php } ?>
                                                 <?php } else { ?>
                                                     <?php
                                                     // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound
@@ -366,7 +439,7 @@
                                                     // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound
                                                     $rotation_class = $rotation > 0 ? 'wbtm_seat_rotated_' . $rotation : '';
                                                     // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound
-                                                    $cell_lower = WBTM_Functions::get_seat_price($post_id, $start_route, $end_route, $ticket_infos[0]['type'], false, $wbtm_pl, $seat_name, null);
+                                                    $cell_lower = WBTM_Functions::get_seat_price($post_id, $start_route, $end_route, $ticket_infos[0]['type'], false, $wbtm_pl, $seat_name, null, $date);
                                                     if ($cell_lower === false) {
                                                         $cell_lower = 0;
                                                     }
@@ -406,7 +479,7 @@
                                                                             // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound
                                                                             foreach ($ticket_infos as $key => $ticket_info) {
                                                                                 // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound
-                                                                                $ticket_price = WBTM_Functions::get_seat_price($post_id, $start_route, $end_route, $ticket_info['type'], false, $wbtm_pl, $seat_name, null);
+                                                                                $ticket_price = WBTM_Functions::get_seat_price($post_id, $start_route, $end_route, $ticket_info['type'], false, $wbtm_pl, $seat_name, null, $date);
                                                                                 if ($ticket_price === false) {
                                                                                     $ticket_price = 0;
                                                                                 }
@@ -418,7 +491,7 @@
                                                                                 >
                                                                                     <span><?php echo esc_html($ticket_info['name']); ?></span>
                                                                                     -
-                                                                                    <span><?php echo wp_kses_post( wc_price($ticket_price) ); ?></span>
+                                                                                    <span><?php echo wp_kses_post( WBTM_Global_Function::format_price($ticket_price) ); ?></span>
                                                                                 </li>
                                                                             <?php } ?>
                                                                         </ul>
@@ -438,7 +511,7 @@
                             </table>
                         </div>
                     <?php } ?>
-                    <?php if ($show_upper_desk == 'yes' && sizeof($seat_infos_dd) > 0) { ?>
+                    <?php if (!$has_cabin_seat_plan && $show_upper_desk == 'yes' && sizeof($seat_infos_dd) > 0) { ?>
                         <div class="wbtm_seat_plan_upper ovAuto">
                             <input type="hidden" name="wbtm_selected_seat_dd" value=""/>
                             <input type="hidden" name="wbtm_selected_seat_dd_type" value=""/>
@@ -466,10 +539,14 @@
                                                     // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound
                                                     $ns_data_upper = wbtm_get_non_seat_data_check($info);
                                                 ?>
-                                                    <td class="wbtm_non_seat_item" title="<?php echo esc_attr($ns_data_upper['label']); ?>">
-                                                        <span class="wbtm_non_seat_icon fas <?php echo esc_attr($ns_data_upper['icon']); ?>"></span>
-                                                        <span class="wbtm_non_seat_label"><?php echo esc_html($ns_data_upper['label']); ?></span>
-                                                    </td>
+                                                    <?php if (strtolower(trim($info)) === 'aisle') { ?>
+                                                        <td class="wbtm_aisle_blank"></td>
+                                                    <?php } else { ?>
+                                                        <td class="wbtm_non_seat_item" title="<?php echo esc_attr($ns_data_upper['label']); ?>">
+                                                            <span class="wbtm_non_seat_icon fas <?php echo esc_attr($ns_data_upper['icon']); ?>"></span>
+                                                            <span class="wbtm_non_seat_label"><?php echo esc_html($ns_data_upper['label']); ?></span>
+                                                        </td>
+                                                    <?php } ?>
                                                 <?php } else { ?>
                                                     <?php
                                                     // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound
@@ -482,7 +559,7 @@
                                                     $rotation_class = $rotation > 0 ? 'wbtm_seat_rotated_' . $rotation : '';
 
                                                     // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound
-                                                    $cell_upper = WBTM_Functions::get_seat_price($post_id, $start_route, $end_route, $ticket_infos[0]['type'], true, $wbtm_pl, $info, null);
+                                                    $cell_upper = WBTM_Functions::get_seat_price($post_id, $start_route, $end_route, $ticket_infos[0]['type'], true, $wbtm_pl, $info, null, $date);
                                                     if ($cell_upper === false) {
                                                         $cell_upper = 0;
                                                     }
@@ -520,7 +597,7 @@
                                                                             foreach ($ticket_infos as $key => $ticket_info) { ?>
                                                                                 <?php
                                                                                 // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound
-                                                                                $ticket_price = WBTM_Functions::get_seat_price($post_id, $start_route, $end_route, $ticket_info['type'], true, $wbtm_pl, $info, null);
+                                                                                $ticket_price = WBTM_Functions::get_seat_price($post_id, $start_route, $end_route, $ticket_info['type'], true, $wbtm_pl, $info, null, $date);
                                                                                 if ($ticket_price === false) {
                                                                                     $ticket_price = 0;
                                                                                 }
@@ -532,7 +609,7 @@
                                                                                 >
                                                                                     <span><?php echo esc_html($ticket_info['name']); ?></span>
                                                                                     -
-                                                                                    <span><?php echo wp_kses_post( wc_price($ticket_price) ); ?></span>
+                                                                                    <span><?php echo wp_kses_post( WBTM_Global_Function::format_price($ticket_price) ); ?></span>
                                                                                 </li>
                                                                             <?php } ?>
                                                                         </ul>
@@ -553,6 +630,15 @@
                         </div>
                     <?php } ?>
                 </div>
+                <?php
+                // Cabin mode now shows its own legend inside each
+                // .wbtm_cabin_seat_plan instead (see wbtm_render_seat_legend_check()
+                // above) — only the legacy single/double-deck layout still needs it
+                // here, once for the whole seat plan.
+                if (!$has_cabin_seat_plan) {
+                    wbtm_render_seat_legend_check();
+                }
+                ?>
             </div>
             <?php
             //echo '<pre>'; print_r($seat_infos); echo '</pre>';
