@@ -2,7 +2,7 @@
 Contributors: magepeopleteam, aamahin
 Tags: bus ticket booking with seat reservation,bus ticket booking for wordpress, woocommerce seat reservation for wordpress woocommerce
 Requires at least: 4.5
-Stable tag: 5.9.0
+Stable tag: 5.9.5
 Tested up to: 6.9
 Requires PHP: 7.0
 License: GPLv2 or later
@@ -179,7 +179,13 @@ Attendee information form, passenger booking from the dashboard, customized emai
 = Do you offer customization =
 Yes, We like to hear from our customers If you want to add any customization or if you need any new features. you can send us email: support@mage-people.com. our team will check and get back to you.
 
+== External Services ==
 
+= Appneck =
+
+This Plugin uses [Appneck](https://appneck.com) SDK to collect some telemetry data upon the user's confirmation to troubleshoot problems faster & make product improvements.
+Appneck SDK **does not gather any data by default.** The SDK only starts gathering basic telemetry data **when a user allows it via the admin notice**. We collect the data to ensure a great user experience for all our users. Integrating Appneck SDK **DOES NOT IMMEDIATELY** start gathering data, **without confirmation from users in any case.**
+Learn more about how [Appneck collects and uses this data](https://appneck.com/privacy-policy/).
 
 == Changelog ==
 
@@ -426,3 +432,132 @@ Seat number rotation stopped
 * "Without Seat Plan" can no longer be selected while Multiple Cabin/Coach mode is on (cabins require a seat plan) — the option is clearly disabled instead of silently reverting
 * Drag-and-drop now works immediately on freshly added seat rows in the cabin and deck editors
 * Admin and booking-page assets are versioned by file change time, so editor and seat-plan updates are never served from a stale browser cache
+
+**Documents (New)**
+* New "Documents" submenu — a complete, searchable in-admin handbook for the plugin, so you no longer have to leave WordPress to look something up
+* Every screen is documented with screenshots: bus list, bus types, bus stops, pickup & drop-off points, features, coupons, terms, booking calendar, the 4-step bus editor, the frontend booking flow, checkout, booking list and sales report
+* A complete Settings Reference lists every Global Settings field with its purpose, type and default value — nothing is left undocumented
+* Live search across the whole handbook jumps straight to the field or screen you are looking for
+* When the PRO addon is active, its screens and settings appear inline alongside the free ones; without PRO they are clearly marked so you can see what an upgrade adds
+* Getting Started, shortcode reference, video tutorials and troubleshooting are all gathered in the same place
+
+**System Status Moved into Settings**
+* The separate "Status" menu item is gone — the system report now lives as a "Status" tab inside Global Settings, keeping the Bus menu shorter
+* Greatly expanded report with modern cards: WordPress environment, server and hosting details, database, PHP version and configuration limits, required PHP extensions, and active plugin/theme information
+* An at-a-glance health summary highlights anything that needs attention before you contact support
+* New "Copy report" button copies the whole environment report to your clipboard in one click, ready to paste into a support ticket
+* Add-on requirement checks (such as the PDF library) are preserved and continue to appear in the report
+
+**Settings Screen Improvements**
+* Settings tabs can now be linked to directly — any link to a specific tab (for example from a notice or an add-on) opens that tab instead of whichever tab you last viewed
+* The settings sidebar no longer covers the admin bar's notifications dropdown
+* The Save button is automatically hidden on informational tabs such as Status, where there is nothing to save
+* Settings styles are versioned by file change time so updates are never served from a stale browser cache
+
+**Double-Decker Cabin Fixes**
+* Fixed the Upper Deck and Lower Deck of the same cabin sharing a single seat price override — each deck now keeps its own per-seat prices, so an upper-deck seat can be priced independently of the lower-deck seat with the same number
+* Seat prices you have already saved are preserved and continue to apply to the Lower Deck exactly as before; only the Upper Deck needs its prices entered
+* The Booking Calendar no longer shows the internal seat reference (such as "cabin_0_dd_A1") — it now displays the seat number with the deck shown as a small "Upper Deck" tag, and the cabin name on its own line
+
+**Passenger Form Fields in Booking List Exports (Fix)**
+* Custom fields you add to the Passenger Form — for example "Emergency Contact Name" and "Emergency Contact Phone" — are now included automatically in both the Booking List CSV and PDF exports, with no setup needed
+* Restores the custom-field export that was available in the Passenger List before it was merged into the Booking List, so passenger manifests are complete again
+* Fields use the exact labels and order you configured on the bus, and the built-in passenger fields (name, email, phone, address, gender) are exported alongside your own
+* Filtering the Booking List by a bus exports just that bus's form fields instead of every field used across the site
+* Answers collected before a field was renamed or removed from the form still appear in exports, so nothing already gathered is ever lost
+* In the PDF, passenger details print as a compact line beneath each booking, so the table stays readable no matter how many custom fields your form has
+* The booking detail screen now labels each passenger field with your form label instead of its internal field name
+
+**One Export Button, With Rules (New)**
+* The separate "Export CSV" and "Export PDF" buttons are now a single **Export** button that opens a dialog — pick the format and exactly what to export, in one place
+* Three formats: CSV spreadsheet, printable PDF manifest, and Thermal (POS) tickets — one receipt per booking on a 58/80mm roll, so a whole departure can be printed in one run
+* Six ways to choose the rows: the current filtered view, only the bookings you ticked, today's bookings (day-end sales sheet), today's departures (driver's manifest), a date range, or every booking
+* A date range can mean travel dates or booking dates — pick which, so "everything sold last week" and "everyone travelling next week" are both one click
+* Any scope can be narrowed further by bus and by status, giving bus-wise, route-wise and status-wise exports without touching the filter bar
+* Formats that are unavailable on your site (no PDF library, or Thermal tickets switched off) are shown greyed out with the reason, instead of failing after you click
+* Thermal printing is capped at 200 tickets per run and tells you when a selection is too large, so a mis-click can never spool thousands of receipts
+
+**PDF Export Redesign**
+* Export PDF now produces proper **Booking Confirmation tickets** — one printable card per booking, on its own page: company header with the bus image and a status badge, perforated tear lines, the full trip, customer and passenger details, an itemised price summary, your terms, and a thank-you footer
+* It is the very same card a passenger gets from "Download Ticket (PDF)", so what you hand over the counter and what you print in bulk are identical documents
+* Passenger form answers (including your custom fields) get their own "Passenger Information" section on the card, separate from the billing customer
+* Fixed the currency symbol printing as an empty box for several currencies — most visibly the Bangladeshi Taka (৳) — in the PDF ticket and the Thermal (POS) ticket
+* Fixed Thermal (POS) tickets printing a long blank stretch of paper after each receipt; every ticket is now sized to its own content, and a multi-ticket run prints one receipt per page
+* Fixed a passenger field appearing twice in exports when the same question existed under two field ids (after a form field was renamed)
+
+= 5.9.1 =
+*Release Date - 30 Jul 2026*
+
+**Search Form Location Autocomplete (Fix)**
+* Fixed typing in the "From" and "To" fields of the search form no longer filtering the location list — the list stayed complete, so long route lists had to be scrolled through by hand
+* Typing now narrows the list instantly again: a few letters such as "man" bring up "Mangalia", and "las" brings up "Las Vegas"
+* Matching works anywhere in the name, not only at the start, so "vegas" also finds "Las Vegas"
+* Accents and letter case are ignored while searching — "brasov" matches "Brașov" — so nothing has to be typed exactly as it is spelled
+* A short "No matching location found" note is shown when nothing matches, instead of an empty panel
+* Clicking the field again clears the search and brings back the full list, with the currently selected stop still ticked
+* Applies to both the standard and Flix-style search forms, and to the search bar on the results page
+
+= 5.9.4 =
+*Release Date - 1 Sep 2026*
+
+**Security (Fix)**
+* Fixed a booking-status flaw in the Custom Payment (standalone) checkout, reported by Supakiad S. (m3ez) via Patchstack: the page a payment gateway returns to acted on the booking number alone, so anyone who could guess a number could cancel someone else's booking from a plain web request — and, with a gateway that confirms payment locally, mark an unpaid booking as paid
+* The return and cancellation links a gateway sends the customer back to are now signed for that one booking and that one action, and are only acted on while the booking is still waiting for its payment, so an old link does nothing and a made-up one does nothing
+* A booking that has already been paid for is never re-opened by a late cancellation
+* Which gateway a booking was sent to is now taken from our own record of it rather than from the address bar
+* Closed a related gap where a booking could be reached through the id of one of its other seats, side-stepping the check that stops a paid booking's billing details being rewritten
+
+**Booking List & Reports (Fix)**
+* Fixed the Booking List crashing on sites with a large booking history — its totals were built by scanning the whole booking meta table with no limit
+* Bounded the aggregate statistics so the same screen stays fast as bookings accumulate
+* Reconciled the Booking List totals with the figures on the E-Voucher, so the two no longer disagree
+
+**Exports (New)**
+* Added a Passenger list export
+* "Merge Pdf Ticket" is now honoured by the PDF export, so a merged run produces one document instead of many
+
+**Booking Form (Fix)**
+* Per-passenger extra services are now scaled correctly in the booking form's price preview instead of being charged once
+* The Booking Summary now itemises extra services rather than folding them into the total
+
+**Search & Filters (Improvement)**
+* Compacted the search-result card, and stopped the plugin's pages scrolling sideways on narrow screens
+* Redesigned the sidebar filter toggle and reworked the filter panel's styling and animations
+* Fixed a batch of mobile layout bugs in the filter area, and moved the filter reset to a more predictable place
+* Added a Bus Type filter to the fleet list
+
+**Settings & Licence (Fix)**
+* Role dropdowns in settings are populated again instead of showing an empty list
+* Fixed licence activation always reporting "enter your valid licence key" even when the key was correct
+
+**Dates (Fix)**
+* Repeated-date events keep their anchor phase once the start date has passed, so the recurring pattern no longer shifts
+
+= 5.9.5 =
+
+**Telemetry (New)**
+* Added the Appneck SDK for opt-in telemetry and update tracking. It does not collect any data by default; it only starts after you confirm via the admin notice. See External Services in this readme
+
+**Seater and Sleeper Seats (New)**
+* Any seat in the seat plan builder can now be marked as a sleeper berth with the new "Sleeper" checkbox, on the lower and upper deck and inside cabins; every other seat stays a seater
+* Sleeper berths are drawn as a taller berth on the booking page, and a Seater / Sleeper legend is added to buses that have at least one sleeper
+* The berth type follows the booking: a "Seat Type" line (Seater or Sleeper) appears next to the seat on the WooCommerce order screen and in order emails, and is saved on the booking record, so it stays correct even if the bus layout is edited later
+* The "Seat Type", "Seater" and "Sleeper" labels can be changed under Translation Settings
+* Fully backward compatible — buses without sleeper seats look exactly as before, and their orders get no extra Seat Type line. Whole-bus bookings are not given a seat type
+
+**Deck Tabs (Improvement)**
+* The seat plan builder now shows the Lower Deck and Upper Deck on separate tabs instead of one above the other; the Upper Deck tab appears when "Show Upper Deck" is turned on
+* On the booking page, double-decker buses now switch between Lower Deck and Upper Deck with tabs, the same way cabin decks already do, instead of showing both decks in one long column
+* Single-deck buses are unchanged and show no tabs
+
+**Seat Editor (Fix)**
+* Labels, placeholders, help text and confirmation messages that the cabin and seat builder creates in the browser are now translatable, so they no longer stay in English on translated sites
+* The main admin script and stylesheet are now versioned by file change time, so seat builder changes show up immediately after an update instead of being served from a stale browser cache
+
+**Journey Date Picker (Fix)**
+* Fixed every repeated-date bus losing all of its travel dates when "Maximum advanced day Sale" in Global Settings, or "Advanced day for booking" on the bus, was left blank; the journey date calendar showed every day greyed out with no error. A blank value now falls back to the default of 30 days
+* Fixed a bus losing its only bookable date when its sale window opens and closes on the same day — for example an advance-sale window of 0 days, a repeat end date equal to its start date, or a "Ticket sale off after date" of today
+* A sale end date that has already passed still closes sales as before
+
+**Search Form (Fix)**
+* Fixed the search bar turning into an oval on phones when the theme rounds it into a "pill" shape on desktop; the curved edges cut across the stacked fields and the Search button. On mobile the search card now always keeps its 10px rounded corners and never grows wider than the screen

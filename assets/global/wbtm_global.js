@@ -1,29 +1,61 @@
+// Only animate the WooCommerce notice wrapper when it actually holds a notice.
+//
+// WooCommerce prints an EMPTY <div class="woocommerce-notices-wrapper"></div> on
+// every page (wc-template-functions.php), and on hello-elementor it lands as the
+// first child of main#content > .page-content, immediately before this plugin's
+// own .wbtm_style.wbtm_container. Sliding that empty div up shows nothing -- but
+// jQuery implements slideUp by stamping inline `overflow:hidden` on the element
+// for the animation's whole 200ms ('fast'). An empty div with overflow:hidden
+// establishes a block formatting context, so it stops being a self-collapsing
+// pass-through: .wbtm_container's own `margin-top: var(--wbtm_dmp)` (20px) can no
+// longer collapse up and out through .page-content and is trapped inside it
+// instead, while the gap above .page-content falls back to the <h1>'s 16px
+// margin-bottom. Net effect: the entire search bar, and everything below it,
+// jumped down exactly 16px for ~200ms -- the "bounce".
+//
+// It only ever happened on the FIRST interaction because jQuery ends slideUp by
+// setting inline `display:none`, nothing in the plugin ever slideDown/shows it
+// again, and slideUp on an already-hidden element is an immediate no-op.
+//
+// Filtering to non-empty wrappers keeps the intent (dismiss a real WooCommerce
+// notice before showing new results) and skips the empty one entirely, so no
+// `overflow` is ever written and no margin-collapse boundary is ever created.
+function wbtm_hide_wc_notices($) {
+	$('body').find('.woocommerce-notices-wrapper').filter(function () {
+		return $.trim($(this).html()) !== '';
+	}).slideUp('fast');
+}
 //==================================================Search area==================//
 (function ($) {
 	"use strict";
 
 	let wbtm_bus_start_end = '';
+	// Turns the magnifying-glass icon into a spinner in place -- the
+	// button's own "Search" text stays put instead of flipping to
+	// data-loading-text's "Searching...". This toggles a class on the SAME
+	// <span> (fas fa-search mR_xs) rather than swapping in a new element:
+	// mR_xs contributes a margin-right the button's layout counts on, and a
+	// replacement span that didn't carry it shrank the whole button by that
+	// margin every time the spinner showed. Keeping the original element
+	// means every class it already carries (spacing included) just stays.
+	// The spinner itself is the same CSS ring used for the "From"/"To"
+	// fields' own AJAX loading state (search_form.php's inline <style>,
+	// div.wbtm_loader_xs .fa-spinner rule), not Font Awesome's choppy
+	// fa-spin, kept visually consistent with the rest of the form.
 	function wbtm_set_search_button_state(parent, is_loading) {
 		parent.find('.wbtm_search_action_button:visible').each(function () {
 			let button = $(this);
-			let default_html = button.data('default-html');
-			let loading_text = button.data('loading-text') || (typeof wbtm_strings !== 'undefined' ? wbtm_strings.searching : 'Searching...');
-
-			if (!default_html) {
-				default_html = button.html();
-				button.data('default-html', default_html);
+			let icon = button.find('> .wbtm-search-btn-icon');
+			if (!icon.length) {
+				return;
 			}
 
 			if (is_loading) {
-				button
-					.addClass('wbtm_is_loading')
-					.prop('disabled', true)
-					.html('<span class="fas fa-spinner fa-spin" aria-hidden="true"></span><span class="wbtm_search_button_text">' + loading_text + '</span>');
+				button.addClass('wbtm_is_loading').prop('disabled', true);
+				icon.addClass('wbtm-search-btn-spinner');
 			} else {
-				button
-					.removeClass('wbtm_is_loading')
-					.prop('disabled', false)
-					.html(default_html);
+				button.removeClass('wbtm_is_loading').prop('disabled', false);
+				icon.removeClass('wbtm-search-btn-spinner');
 			}
 		});
 	}
@@ -57,7 +89,7 @@
 			left_filter_boarding: wbtm_left_filter_boarding.val(),
 		}
 
-		$('body').find('.woocommerce-notices-wrapper').slideUp('fast');
+		wbtm_hide_wc_notices($);
 		if (!wbtm_check_required(start)) {
 			wbtm_set_search_button_state(parent, false);
 			start.trigger('click');
@@ -120,7 +152,7 @@
 		wbtm_bus_start_end = $(this).closest('.wbtm-bus-lists').attr('id');
 		let date = $(this).data('date');
 		let parent = $(this).closest('#wbtm_area');
-		$('body').find('.woocommerce-notices-wrapper').slideUp('fast');
+		wbtm_hide_wc_notices($);
 		// $('body').find('#wbtm_selected_bus_notification').slideUp('fast');
 		let name = $(this).closest('#wbtm_return_container').length > 0 ? 'r_date' : 'j_date';
 		parent.find('input[name=' + name + ']').val(date).promise().done(function () {
@@ -136,7 +168,7 @@
 		let start_route = current.val();
 		let parent = current.closest('.wbtm_search_area');
 		let target = parent.find('.wbtm_dropping_point');
-		$('body').find('.woocommerce-notices-wrapper').slideUp('fast');
+		wbtm_hide_wc_notices($);
 		parent.find('.wbtm_dropping_point .wbtm_input_select_list').remove();
 		target.find('input.formControl').val('');
 		wbtm_loader_xs(target.find('.marker'));
@@ -185,7 +217,7 @@
 		let current = $(this);
 		let end_route = current.val();
 		let parent = current.closest('.wbtm_search_area');
-		$('body').find('.woocommerce-notices-wrapper').slideUp('fast');
+		wbtm_hide_wc_notices($);
 		let exit_route = 0;
 		parent.find('.wbtm_dropping_point .wbtm_input_select_list li').each(function () {
 			let current_route = $(this).data('value');
@@ -237,7 +269,7 @@
 		let date = $(this).val();
 		let parent = $(this).closest('#wbtm_area');
 		let target = parent.find('.wbtm_return_date');
-		$('body').find('.woocommerce-notices-wrapper').slideUp('fast');
+		wbtm_hide_wc_notices($);
 		if (target.length > 0 && date) {
 			let start_route = parent.find('[name="bus_start_route"]').val();
 			let end_route = parent.find('input[name="bus_end_route"]').val();
@@ -270,7 +302,7 @@
 	});
 	$(document).on("click", "#wbtm_area #wbtm_journey_date", function () {
 		let parent = $(this).closest('#wbtm_area');
-		$('body').find('.woocommerce-notices-wrapper').slideUp('fast');
+		wbtm_hide_wc_notices($);
 		let start = parent.find('input[name="bus_start_route"]').val();
 		if (!start) {
 			wbtm_alert($(this));
@@ -285,7 +317,7 @@
 		let currentButton = $(this);
 		let post_id = $(this).attr("data-bus_id");
 		let target = parent.find("[data-row_id=" + post_id + "]");
-		$("body").find(".woocommerce-notices-wrapper").slideUp("fast");
+		wbtm_hide_wc_notices($);
 		if ($(this).hasClass("mActive")) {
 			target.find(">div").slideUp("fast");
 			wbtm_all_content_change($(this));
@@ -359,25 +391,22 @@
 //====================================================================//
 (function ($) {
 	"use strict";
+	// Same treatment as the search button (assets/global/wbtm_global.js's
+	// wbtm_set_search_button_state): a plain CSS ring spinner prepended
+	// next to the button's own label, not Font Awesome's choppy fa-spin
+	// replacing the whole thing with "Loading...". The button keeps saying
+	// "Book Now" (or whatever its own text is) the entire time, and since
+	// nothing here touches that text, there's no default-html to snapshot
+	// and restore either -- just add/remove the spinner span.
 	function wbtm_set_loading_button_state(button, is_loading) {
-		let default_html = button.data('default-html');
-		let loading_text = button.data('loading-text') || (typeof wbtm_strings !== 'undefined' ? wbtm_strings.loading : 'Loading...');
-
-		if (!default_html) {
-			default_html = button.html();
-			button.data('default-html', default_html);
-		}
-
 		if (is_loading) {
-			button
-				.addClass('wbtm_is_loading')
-				.prop('disabled', true)
-				.html('<span class="fas fa-spinner fa-spin" aria-hidden="true"></span><span class="wbtm_loading_button_text">' + loading_text + '</span>');
+			button.addClass('wbtm_is_loading').prop('disabled', true);
+			if (!button.find('> .wbtm-loading-btn-spinner').length) {
+				button.prepend('<span class="wbtm-loading-btn-spinner" aria-hidden="true"></span>');
+			}
 		} else {
-			button
-				.removeClass('wbtm_is_loading')
-				.prop('disabled', false)
-				.html(default_html);
+			button.removeClass('wbtm_is_loading').prop('disabled', false);
+			button.find('> .wbtm-loading-btn-spinner').remove();
 		}
 	}
 
@@ -392,7 +421,7 @@
 		if (total_qty > 0) {
 			parent.find('.wbtm_ex_service_area').slideDown('fast');
 			parent.find('.wbtm_form_submit_area').slideDown('fast');
-			total = total + wbtm_ex_service_price(parent);
+			total = total + wbtm_ex_service_price(parent, total_qty);
 			target_summary.html(wbtm_price_format(total));
 		} else {
 			parent.find('.wbtm_ex_service_area').slideUp('fast');
@@ -445,6 +474,43 @@
 			preview.find('.wbtm_summary_preview_total').html(parent.find('.wbtm_total').html());
 			book_now_btn.prop('disabled', true);
 		}
+		wbtm_update_summary_services(parent, preview, total_qty);
+	}
+	// Extra services in the Booking Summary. Without them the card jumped
+	// straight from "Ticket Sub total" to a larger "Total Price" with nothing
+	// accounting for the difference. Built from wbtm_ex_service_lines(), the same
+	// list the running total is summed from.
+	function wbtm_update_summary_services(parent, preview, total_qty) {
+		let section = preview.find('.wbtm_summary_preview_services');
+		if (!section.length) {
+			return;
+		}
+		let rows = section.find('.wbtm_summary_preview_service_rows');
+		let lines = total_qty > 0 ? wbtm_ex_service_lines(parent, total_qty) : [];
+		if (!lines.length) {
+			section.hide();
+			rows.html('');
+			return;
+		}
+		let services_total = 0;
+		rows.html('');
+		lines.forEach(function (line) {
+			services_total = services_total + line.amount;
+			let name = $('<span></span>').text(line.name);
+			if (line.qty > 1) {
+				name.append($('<small></small>').text('\u00d7 ' + line.qty));
+			}
+			rows.append(
+				$('<div class="wbtm_summary_preview_service_row justifyBetween"></div>')
+					.append($('<span class="wbtm_summary_service_name"></span>').append(name))
+					.append($('<span class="wbtm_summary_service_price"></span>').html(wbtm_price_format(line.amount)))
+			);
+		});
+		// A subtotal beneath a single line would only repeat it, so it appears
+		// once there is more than one service to add up.
+		section.find('.wbtm_summary_preview_services_total').html(wbtm_price_format(services_total));
+		section.find('.wbtm_summary_services_subtotal').toggle(lines.length > 1);
+		section.show();
 	}
 	$(document).on('click', '.wbtm_registration_area .wbtm_summary_preview_book_now', function () {
 		let book_now_btn = $(this);
@@ -483,13 +549,43 @@
 		}
 		return total_qty;
 	}
-	function wbtm_ex_service_price(parent) {
-		let total = 0
+	// A "Per Passenger" extra service is charged price x qty x seats server-side
+	// (WBTM_Functions::ex_service_line_total). Previewing it at the bare unit price
+	// quoted a total lower than the one WooCommerce went on to charge, so the seat
+	// count is applied here too. "Per Booking" services (the default, and anything
+	// saved before the charging mode existed) stay price x qty.
+	// One line per extra service the customer actually took, carrying the amount
+	// that service contributes to the total. The Booking Summary breakdown and
+	// the running total are both built from this, so a printed line can never
+	// disagree with the figure it is part of.
+	function wbtm_ex_service_lines(parent, total_qty) {
+		let seats = parseInt(total_qty);
+		seats = seats > 0 ? seats : 1;
+		let lines = [];
 		parent.find('[name="extra_service_qty[]"]').each(function () {
-			let ex_qty = parseInt($(this).val());
-			let ex_price = $(this).attr('data-price');
+			let field = $(this);
+			let ex_qty = parseInt(field.val());
+			if (!(ex_qty > 0)) {
+				return;
+			}
+			let ex_price = field.attr('data-price');
 			ex_price = ex_price && ex_price >= 0 ? ex_price : 0;
-			total = total + parseFloat(ex_price) * ex_qty;
+			let row = field.closest('tr');
+			let charge_type = row.attr('data-charge-type');
+			let multiplier = charge_type === 'per_passenger' ? seats : 1;
+			lines.push({
+				name: row.find(':input[name="extra_service_name[]"]').val() || '',
+				qty: ex_qty,
+				per_passenger: charge_type === 'per_passenger',
+				amount: parseFloat(ex_price) * ex_qty * multiplier
+			});
+		});
+		return lines;
+	}
+	function wbtm_ex_service_price(parent, total_qty) {
+		let total = 0;
+		wbtm_ex_service_lines(parent, total_qty).forEach(function (line) {
+			total = total + line.amount;
 		});
 		return total;
 	}
@@ -722,10 +818,11 @@
 			target.append(hidden_target_tr.clone());
 		});
 	}
-	// Passenger Information fields are visually reordered to Name, Email,
-	// Phone, Date of Birth, Gender, Address (see templates/layout/
-	// WBTM_Attendee_form.php's form_item() loop, which renders Address before
-	// Gender). This used to be done with CSS `order` + :has() selectors, but
+	// Passenger Information fields are visually reordered so the DEFAULT fields
+	// come FIRST — Passenger Name, Email, Phone, Date of Birth, Gender, Address
+	// (see templates/layout/WBTM_Attendee_form.php's form_item() loop) — followed
+	// by the admin-configured custom form fields, which keep their own relative
+	// order. This used to be done with CSS `order` + :has() selectors, but
 	// interacting with the Date of Birth datepicker (which mutates the DOM —
 	// adds a dynamic id/hasDatepicker class, appends/removes the calendar
 	// popup) was re-triggering :has() re-evaluation and visibly reshuffling
@@ -734,6 +831,13 @@
 	// against that — nothing about opening the datepicker touches DOM order
 	// afterwards. Safe to call repeatedly (e.g. once per seat) since moving
 	// an already-correctly-placed field is a no-op.
+	//
+	// NOTE: the defaults are moved to the FRONT (prepend), not the end. Using
+	// append() here pushed every default field *after* the custom fields, so the
+	// panel rendered as [Custom1, Custom2, …, Name, …] — i.e. Passenger Name
+	// ended up last. Iterating field_order in reverse and prepending puts the
+	// first selector (Passenger Name) first in the DOM, ahead of the untouched
+	// custom fields.
 	function wbtm_reorder_attendee_fields(form_target) {
 		var field_order = [
 			'input[name="wbtm_full_name[]"]',
@@ -745,12 +849,12 @@
 		];
 		form_target.find('.wbtm_attendee_item .mpPanelBody').each(function () {
 			var panel_body = $(this);
-			field_order.forEach(function (selector) {
-				var field = panel_body.find('.mp_form_item').has(selector);
+			for (var i = field_order.length - 1; i >= 0; i--) {
+				var field = panel_body.find('.mp_form_item').has(field_order[i]);
 				if (field.length) {
-					panel_body.append(field);
+					panel_body.prepend(field);
 				}
-			});
+			}
 		});
 	}
 	function wbtm_attendee_management(parent, total_qty) {
@@ -874,6 +978,21 @@
 		tab.addClass('wbtm_cabin_deck_tab_active');
 		plan.find('.wbtm_deck_pane').hide();
 		plan.find('.wbtm_deck_pane[data-deck="' + deck + '"]').show();
+	});
+
+	// Traditional single-bus layouts use the same deck-tab appearance as cabin
+	// layouts, but their deck panes are direct children of the main plan area.
+	$(document).on('click', '.wbtm_bus_deck_tab', function () {
+		let tab = $(this);
+		let deck = tab.attr('data-deck');
+		let plan = tab.closest('.wbtm_seat_plan_area');
+
+		plan.find('.wbtm_bus_deck_tab')
+			.removeClass('wbtm_cabin_deck_tab_active')
+			.attr('aria-selected', 'false');
+		tab.addClass('wbtm_cabin_deck_tab_active').attr('aria-selected', 'true');
+		plan.find('.wbtm_bus_deck_pane').hide();
+		plan.find('.wbtm_bus_deck_pane[data-deck="' + deck + '"]').show();
 	});
 
 	// Initialize cabin arrows and classes on page load
@@ -1296,7 +1415,7 @@
 
 		function handleBookingFailure(response) {
 			if (response.data && typeof response.data === 'object' && response.data.require_login) {
-				// Custom Payment mode requires an account. Pro's inline login/register
+				// Custom Payment mode may require an account. Its inline login/register
 				// panel (if loaded) handles it and calls trySubmitBooking again once
 				// the visitor is authenticated — same requestData, fresh nonce.
 				suppressCompleteRedirect = true;
@@ -1461,7 +1580,7 @@
 						if (response.data && response.data.outbound_group_id) {
 							wbtm_standalone_outbound_group_id = response.data.outbound_group_id;
 						}
-						// Standalone/Custom Payment mode: Pro answers with an inline checkout
+						// Standalone/Custom Payment mode answers with an inline checkout
 						// modal (preferred) or a checkout-page redirect — handle and stop here.
 						if (wbtm_handle_standalone_checkout_response(response)) {
 							this_btn.prop('disabled', false).html(defaultHtml);
@@ -1649,7 +1768,15 @@
 	function wbtm_hold_badge(parent) {
 		var badge = parent.find('.wbtm_hold_badge');
 		if (!badge.length) {
-			var summary = parent.find('.wbtm_selected_seat_details');
+			// The redesigned layout hides .wbtm_selected_seat_details (display:none)
+			// and shows the .wbtm_booking_summary_preview card instead, so a badge
+			// appended to the old table would never be seen. Prefer the visible
+			// summary card, falling back to the classic table for layouts (e.g. the
+			// without-seat-plan flow or theme overrides) that have no preview card.
+			var summary = parent.find('.wbtm_booking_summary_preview');
+			if (!summary.length) {
+				summary = parent.find('.wbtm_selected_seat_details');
+			}
 			if (!summary.length) {
 				return $();
 			}

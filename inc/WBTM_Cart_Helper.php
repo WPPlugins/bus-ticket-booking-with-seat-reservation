@@ -47,7 +47,7 @@ add_action( 'plugins_loaded', function () {
  * tickets/cabin seats/extra services, and generic CPT insertion. Always loaded
  * (unlike WBTM_Woocommerce.php, which is only required when WooCommerce is
  * active) so both the WooCommerce cart flow and the WC-independent
- * Standalone/Custom Payment flow (Pro plugin) can use the same logic.
+ * Standalone/Custom Payment flow can use the same logic.
  *
  * WBTM_Woocommerce keeps its original public method names as thin delegating
  * wrappers around these, so every existing WC-flow caller keeps working
@@ -320,7 +320,9 @@ if ( ! class_exists( 'WBTM_Cart_Helper' ) ) {
 					// Without seat plan mode
 					$qty = isset( $_POST['wbtm_seat_qty'] ) ? array_map( 'sanitize_text_field', wp_unslash( $_POST['wbtm_seat_qty'] ) ) : [];
 					$passenger_type = isset( $_POST['wbtm_passenger_type'] ) ? array_map( 'sanitize_text_field', wp_unslash( $_POST['wbtm_passenger_type'] ) ) : [];
-					$submitted_prices = isset( $_POST['wbtm_seat_price'] ) ? array_map( 'sanitize_text_field', wp_unslash( $_POST['wbtm_seat_price'] ) ) : [];
+					// NOTE: the browser also posts wbtm_seat_price[], but it is deliberately
+					// never read — every price below is resolved server-side from the
+					// route's own fare table so a tampered form cannot set the amount.
 					$total_types = count( $passenger_type );
 					// Use a monotonic $count instead of the loop index $i: when a
 					// passenger type has qty 0 it is skipped, so indexing by $i left
@@ -383,6 +385,11 @@ if ( ! class_exists( 'WBTM_Cart_Helper' ) ) {
 							$extra_service[ $i ]['name'] = $name;
 							$extra_service[ $i ]['price'] = WBTM_Functions::get_ex_service_price( $post_id, $name );
 							$extra_service[ $i ]['qty'] = $service_qty[ $i ];
+							// Charging mode travels with the selection so every
+							// downstream consumer (cart, checkout recalc, standalone
+							// payment, order/e-voucher display, exports, reports) can
+							// price it consistently without re-querying the bus meta.
+							$extra_service[ $i ]['charge_type'] = WBTM_Functions::get_ex_service_charge_type( $post_id, $name );
 							$extra_service[ $i ]['date'] = $start_date ?? '';
 						}
 					}

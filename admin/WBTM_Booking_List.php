@@ -23,6 +23,10 @@
 		class WBTM_Booking_List {
 			const PAGE_SLUG = 'wbtm_booking_list';
 			const PER_PAGE  = 20;
+			// Bookings whose meta get_stats() pulls per batch. The stats cards cover
+			// every booking on the site, so this is what keeps that scan's memory flat
+			// on large installs instead of growing with the booking table.
+			const STATS_CHUNK = 500;
 
 			public function __construct() {
 				add_action('admin_menu', array($this, 'register_menu'));
@@ -33,10 +37,13 @@
 				add_action('wp_ajax_wbtm_bkl_delete', array($this, 'ajax_delete'));
 				add_action('wp_ajax_wbtm_bkl_change_status', array($this, 'ajax_change_status'));
 				add_action('wp_ajax_wbtm_bkl_bulk_change_status', array($this, 'ajax_bulk_change_status'));
+				add_action('wp_ajax_wbtm_bkl_resend', array($this, 'ajax_resend'));
 				add_action('wp_ajax_wbtm_bkl_add_note', array($this, 'ajax_add_note'));
 				add_action('wp_ajax_wbtm_bkl_save_columns', array($this, 'ajax_save_columns'));
 				add_action('admin_post_wbtm_bkl_export_csv', array($this, 'handle_export_csv'));
 				add_action('admin_post_wbtm_bkl_export_pdf', array($this, 'handle_export_pdf'));
+				add_action('admin_post_wbtm_bkl_export_manifest', array($this, 'handle_export_manifest'));
+				add_action('admin_post_wbtm_bkl_export_thermal', array($this, 'handle_export_thermal'));
 			}
 
 			public function register_menu() {
@@ -123,6 +130,21 @@
 					// there is no duplicate handler. When it is not active these stay inert.
 					'qrActive' => class_exists('WBTM_QR_CODE_Functions'),
 					'qrNonce'  => wp_create_nonce('wbtm_pro_admin_nonce'),
+					// Export modal: the JS assembles wbtm_bl_* args from the chosen scope
+					// and posts them to admin-post.php, one nonce per format handler.
+					// 'currentFilters' is the filter bar's live state, so the "Current view"
+					// scope exports exactly what is on screen; 'today' comes from the server
+					// so a day-boundary export follows the site's timezone, not the browser's.
+					'exportBase'     => admin_url('admin-post.php'),
+					'exportNonces'   => array(
+						'csv'      => wp_create_nonce('wbtm_bkl_export_csv'),
+						'pdf'      => wp_create_nonce('wbtm_bkl_export_pdf'),
+						'thermal'  => wp_create_nonce('wbtm_bkl_export_thermal'),
+						'manifest' => wp_create_nonce('wbtm_bkl_export_manifest'),
+					),
+					'currentFilters' => $this->current_filter_query_args(),
+					'today'          => current_time('Y-m-d'),
+					'maxThermal'     => self::MAX_THERMAL_TICKETS,
 					'i18n'    => array(
 						'proOnly'     => esc_html__('This is a PRO feature. Upgrade to unlock it.', 'bus-ticket-booking-with-seat-reservation'),
 						'deleted'     => esc_html__('Booking deleted.', 'bus-ticket-booking-with-seat-reservation'),
@@ -139,6 +161,12 @@
 						'checkinError'      => esc_html__('Could not update check-in.', 'bus-ticket-booking-with-seat-reservation'),
 						'confirmCheckin'    => esc_html__('Check in %d booking(s)?', 'bus-ticket-booking-with-seat-reservation'),
 						'confirmRevoke'     => esc_html__('Revoke check-in for %d booking(s)?', 'bus-ticket-booking-with-seat-reservation'),
+						'exportNoFormat'    => esc_html__('Please choose an export format.', 'bus-ticket-booking-with-seat-reservation'),
+						'exportNoRows'      => esc_html__('Tick the bookings you want to export first, or choose a different scope.', 'bus-ticket-booking-with-seat-reservation'),
+						'exportBadRange'    => esc_html__('Please pick both a From and a To date.', 'bus-ticket-booking-with-seat-reservation'),
+						'exportRangeOrder'  => esc_html__('The From date cannot be after the To date.', 'bus-ticket-booking-with-seat-reservation'),
+						'exportTooManyThermal' => esc_html__('Thermal printing is capped at %d tickets per run. Narrow the selection down.', 'bus-ticket-booking-with-seat-reservation'),
+						'exportStarted'     => esc_html__('Preparing your export…', 'bus-ticket-booking-with-seat-reservation'),
 					),
 				));
 			}
@@ -241,6 +269,119 @@
 					'log_entry' => $this->render_log_entry($log_entry),
 					'message'   => esc_html__('Status updated.', 'bus-ticket-booking-with-seat-reservation'),
 				));
+			}
+
+			/**
+			 * AJAX: resend the e-voucher (PDF ticket) for a booking row. Optionally
+			 * to a different email address (the admin can correct a wrong/changed
+			 * address). Delegates to the PRO mailer via the wbtm_send_mail action,
+			 * forcing it past the once-per-recipient guard.
+			 */
+			public function ajax_resend() {
+				check_ajax_referer('wbtm_bkl_actions', 'nonce');
+				if (!current_user_can('manage_options')) {
+					wp_send_json_error(array('message' => esc_html__('Unauthorized.', 'bus-ticket-booking-with-seat-reservation')), 403);
+				}
+				$id    = isset($_POST['booking_id']) ? absint(wp_unslash($_POST['booking_id'])) : 0;
+				$email = isset($_POST['email']) ? sanitize_email(wp_unslash($_POST['email'])) : '';
+				if (!$id || get_post_type($id) !== 'wbtm_bus_booking') {
+					wp_send_json_error(array('message' => esc_html__('Invalid booking.', 'bus-ticket-booking-with-seat-reservation')));
+				}
+				$result = $this->resend_evoucher($id, $email);
+				if (is_wp_error($result)) {
+					wp_send_json_error(array('message' => $result->get_error_message()));
+				}
+				wp_send_json_success(array(
+					'email'   => $result,
+					/* translators: %s: recipient email address */
+					'message' => sprintf(esc_html__('E-Voucher resent to %s.', 'bus-ticket-booking-with-seat-reservation'), $result),
+				));
+			}
+
+			/**
+			 * Shared resend routine. Returns the recipient email on success or a
+			 * WP_Error explaining why it could not send.
+			 *
+			 * @param int    $booking_id wbtm_bus_booking post id.
+			 * @param string $email      Optional new recipient; blank = keep billing email.
+			 * @return string|WP_Error
+			 */
+			private function resend_evoucher($booking_id, $email = '') {
+				$order_id = get_post_meta($booking_id, 'wbtm_order_id', true);
+				if (!$order_id) {
+					return new WP_Error('no_order', esc_html__('No order is linked to this booking.', 'bus-ticket-booking-with-seat-reservation'));
+				}
+				// Standalone / Custom Payment booking: wbtm_order_id points at the group-head
+				// wbtm_bus_booking (not a real WooCommerce order), so resend via the standalone
+				// mailer instead of the WooCommerce e-voucher path.
+				if (get_post_type($order_id) === 'wbtm_bus_booking') {
+					return $this->resend_standalone_evoucher((int) $order_id, $email);
+				}
+				// The e-voucher mailer only handles real WooCommerce orders (PRO).
+				if (!function_exists('wc_get_order') || !has_action('wbtm_send_mail')) {
+					return new WP_Error('unsupported', esc_html__('E-Voucher resend requires WooCommerce and the PRO add-on.', 'bus-ticket-booking-with-seat-reservation'));
+				}
+				$order = wc_get_order($order_id);
+				if (!$order) {
+					return new WP_Error('no_wc_order', esc_html__('This booking is not linked to a WooCommerce order, so the e-voucher cannot be resent from here.', 'bus-ticket-booking-with-seat-reservation'));
+				}
+				// Correct the billing email if a new one was supplied.
+				if ($email && is_email($email) && strcasecmp($order->get_billing_email(), $email) !== 0) {
+					$order->set_billing_email($email);
+					$order->save();
+					$order = wc_get_order($order_id);
+				}
+				$target = $order->get_billing_email();
+				// Force past the once-per-recipient guard, then trigger the send.
+				add_filter('wbtm_ticket_mail_force_resend', '__return_true');
+				do_action('wbtm_send_mail', $order_id);
+				remove_filter('wbtm_ticket_mail_force_resend', '__return_true');
+				// Confirm delivery via the meta the mailer writes on success.
+				$sent    = get_post_meta($order_id, '_wbtm_email_sent', true);
+				$sent_to = (string) get_post_meta($order_id, '_wbtm_email_sent_to', true);
+				if ($sent && $target && strcasecmp($sent_to, $target) === 0) {
+					return $target;
+				}
+				return new WP_Error('not_sent', esc_html__('The e-voucher could not be sent. Check that "Send Ticket?" is enabled and the order status is eligible under Email settings.', 'bus-ticket-booking-with-seat-reservation'));
+			}
+
+			/**
+			 * Resend the confirmation email for a Standalone / Custom Payment booking
+			 * (Offline etc.), which has no WooCommerce order. Uses the standalone mailer's
+			 * admin force-resend, which bypasses the "already sent" + status gates but still
+			 * honours the "Send Ticket?" master switch. When a new email is supplied it is
+			 * written across the whole booking group first.
+			 *
+			 * @param int    $head_id Group-head wbtm_bus_booking id (its wbtm_order_id === itself).
+			 * @param string $email   Optional new recipient; blank keeps the stored email.
+			 * @return string|WP_Error Recipient email on success.
+			 */
+			private function resend_standalone_evoucher($head_id, $email = '') {
+				if (!class_exists('WBTM_Standalone_Mail') || !method_exists('WBTM_Standalone_Mail', 'force_resend')) {
+					return new WP_Error('unsupported', esc_html__('Standalone confirmation email requires the booking engine (update the plugin/add-on).', 'bus-ticket-booking-with-seat-reservation'));
+				}
+				// Correct the recipient across the whole booking group if a new one was given.
+				if ($email && is_email($email)) {
+					$group = get_posts(array(
+						'post_type'      => 'wbtm_bus_booking',
+						'posts_per_page' => -1,
+						'fields'         => 'ids',
+						'no_found_rows'  => true,
+						'meta_key'       => 'wbtm_order_id',
+						'meta_value'     => $head_id,
+					));
+					if (empty($group)) {
+						$group = array($head_id);
+					}
+					foreach ($group as $gid) {
+						update_post_meta($gid, 'wbtm_user_email', $email);
+					}
+				}
+				$sent = WBTM_Standalone_Mail::force_resend($head_id);
+				if ($sent) {
+					return (string) get_post_meta($head_id, 'wbtm_user_email', true);
+				}
+				return new WP_Error('not_sent', esc_html__('The confirmation email could not be sent. Check that "Send Ticket?" is enabled under Email settings and the booking has a valid customer email.', 'bus-ticket-booking-with-seat-reservation'));
 			}
 
 			/**
@@ -453,8 +594,8 @@
 
 			/**
 			 * Pro-only: stream all matching bookings (respecting the current filters)
-			 * as a CSV download. Gated on is_pro() so "Export CSV" is never wired up
-			 * to a working action in free installs.
+			 * as a CSV download. Gated on is_pro() so the Export dialog is never wired
+			 * up to a working action in free installs.
 			 */
 			public function handle_export_csv() {
 				if (!current_user_can('manage_options') || !$this->is_pro()) {
@@ -465,6 +606,11 @@
 				$args = $this->build_query_args(-1, 1);
 				$ids  = get_posts(array_merge($args, array('fields' => 'ids')));
 
+				// Every passenger-form field (built-in + custom, e.g. "Emergency Contact
+				// Name") becomes a trailing column, so anything the booking form collects
+				// leaves in the export — see passenger_field_columns().
+				$pax_cols = $this->passenger_field_columns($ids);
+
 				nocache_headers();
 				header('Content-Type: text/csv; charset=utf-8');
 				header('Content-Disposition: attachment; filename=wbtm-bookings-' . gmdate('Y-m-d') . '.csv');
@@ -472,57 +618,248 @@
 				// 'Total' is tax-inclusive (store prices include tax); 'Tax (incl.)' is the
 				// portion of it that is tax and 'Net (excl. Tax)' the remainder — they are
 				// breakdowns of Total, not additions to it.
-				fputcsv($out, array('Booking ID', 'Order ID', 'Source', 'Customer', 'Email', 'Phone', 'Address', 'Passenger', 'Journey Leg', 'Bus', 'Boarding', 'Dropping', 'Journey Date', 'Seat', 'Ticket', 'Fare', 'Extra Services', 'Extra Service Details', 'Total', 'Tax (incl.)', 'Net (excl. Tax)', 'Payment Plan', 'Deposit Paid', 'Remaining Due', 'Balance Due Date', 'Status', 'Booked On'));
-				foreach ($ids as $id) {
-					$bus_id = (int) get_post_meta($id, 'wbtm_bus_id', true);
-					$pax    = $this->passenger_bits($id);
-					$phone  = get_post_meta($id, 'wbtm_user_phone', true) ?: $pax['phone'];
-					$addr   = get_post_meta($id, 'wbtm_user_address', true) ?: $pax['address'];
-					$leg    = get_post_meta($id, 'wbtm_journey_type', true) === 'return' ? 'Return' : 'Outbound';
-					$fare   = (float) get_post_meta($id, 'wbtm_bus_fare', true);
-					$extras = $this->extra_services_total($id);
-					$tax    = $this->booking_tax($id);
-					$dep    = $this->deposit_info($id);
-					fputcsv($out, array(
-						$id,
-						get_post_meta($id, 'wbtm_order_id', true),
-						$this->booking_source($id) === 'standalone' ? 'Custom' : 'WooCommerce',
-						get_post_meta($id, 'wbtm_user_name', true),
-						get_post_meta($id, 'wbtm_user_email', true),
-						$phone,
-						$addr,
-						$pax['name'],
-						$leg,
-						$bus_id ? get_the_title($bus_id) : '',
-						get_post_meta($id, 'wbtm_boarding_point', true),
-						get_post_meta($id, 'wbtm_dropping_point', true),
-						get_post_meta($id, 'wbtm_boarding_time', true) ?: get_post_meta($id, 'wbtm_booking_date', true),
-						$this->seat_label($id),
-						get_post_meta($id, 'wbtm_ticket', true),
-						$fare,
-						$extras,
-						$this->extra_services_label($id),
-						$fare + $extras,
-						$tax,
-						round(max(0, ($fare + $extras) - $tax), 2),
-						$dep['is_deposit'] ? ($dep['remaining'] > 0 ? 'Deposit' : 'Deposit (settled)') : 'Full',
-						$dep['paid'],
-						$dep['remaining'],
-						$dep['due_date'],
-						get_post_meta($id, 'wbtm_order_status', true),
-						get_post_meta($id, 'wbtm_booking_date', true) ?: get_the_date('Y-m-d H:i', $id),
-					));
+				$header = array('Booking ID', 'Order ID', 'Source', 'Customer', 'Email', 'Phone', 'Address', 'Passenger', 'Journey Leg', 'Bus', 'Boarding', 'Dropping', 'Journey Date', 'Seat', 'Ticket', 'Fare', 'Extra Services', 'Extra Service Details', 'Total', 'Tax (incl.)', 'Net (excl. Tax)', 'Payment Plan', 'Deposit Paid', 'Remaining Due', 'Balance Due Date', 'Status', 'Booked On');
+				foreach ($pax_cols as $pax_label) {
+					$header[] = $pax_label;
+				}
+				fputcsv($out, $header);
+				// Rows stream straight to the browser, but the meta each one reads would
+				// otherwise pile up in the object cache for the entire export — enough to
+				// exhaust a 256 MB limit a few thousand seats in. Priming one batch at a
+				// time and dropping it again afterwards keeps the footprint flat no matter
+				// how large the export is, without changing a single value written below.
+				foreach (array_chunk($ids, self::STATS_CHUNK) as $chunk) {
+					update_meta_cache('post', $chunk);
+					// Per-seat tax for the whole batch in one query. booking_tax() would
+					// give the same figure, but via a wc_get_order() per booking — and
+					// WooCommerce keeps every order, line item and item-meta row it
+					// hydrates for the rest of the request, which is what pushed a
+					// full-site export past the memory limit. See stats_seat_tax_map().
+					$seat_tax = $this->stats_seat_tax_map(
+						$this->stats_meta_map($chunk, array('wbtm_order_id', 'wbtm_item_id'))
+					);
+					foreach ($chunk as $id) {
+						$bus_id  = (int) get_post_meta($id, 'wbtm_bus_id', true);
+						$item_id = (int) get_post_meta($id, 'wbtm_item_id', true);
+						$pax     = $this->passenger_bits($id);
+						$phone   = get_post_meta($id, 'wbtm_user_phone', true) ?: $pax['phone'];
+						$addr    = get_post_meta($id, 'wbtm_user_address', true) ?: $pax['address'];
+						$leg     = get_post_meta($id, 'wbtm_journey_type', true) === 'return' ? 'Return' : 'Outbound';
+						$fare    = (float) get_post_meta($id, 'wbtm_bus_fare', true);
+						$extras  = $this->extra_services_total($id);
+						$tax     = isset($seat_tax[$item_id]) ? round($seat_tax[$item_id], 2) : 0.0;
+						$dep     = $this->deposit_info($id);
+						$row    = array(
+							$id,
+							get_post_meta($id, 'wbtm_order_id', true),
+							$this->booking_source($id) === 'standalone' ? 'Custom' : 'WooCommerce',
+							get_post_meta($id, 'wbtm_user_name', true),
+							get_post_meta($id, 'wbtm_user_email', true),
+							$phone,
+							$addr,
+							$pax['name'],
+							$leg,
+							$bus_id ? get_the_title($bus_id) : '',
+							get_post_meta($id, 'wbtm_boarding_point', true),
+							get_post_meta($id, 'wbtm_dropping_point', true),
+							get_post_meta($id, 'wbtm_boarding_time', true) ?: get_post_meta($id, 'wbtm_booking_date', true),
+							$this->seat_label($id),
+							get_post_meta($id, 'wbtm_ticket', true),
+							$fare,
+							$extras,
+							$this->extra_services_label($id),
+							$fare + $extras,
+							$tax,
+							round(max(0, ($fare + $extras) - $tax), 2),
+							$dep['is_deposit'] ? ($dep['remaining'] > 0 ? 'Deposit' : 'Deposit (settled)') : 'Full',
+							$dep['paid'],
+							$dep['remaining'],
+							$dep['due_date'],
+							get_post_meta($id, 'wbtm_order_status', true),
+							get_post_meta($id, 'wbtm_booking_date', true) ?: get_the_date('Y-m-d H:i', $id),
+						);
+						if (!empty($pax_cols)) {
+							$answers = $this->passenger_field_answers($id);
+							foreach ($pax_cols as $field_id => $pax_label) {
+								$row[] = $this->passenger_field_answer($answers, $field_id, $pax_label);
+							}
+						}
+						fputcsv($out, $row);
+					}
+					$this->release_meta_cache($chunk);
 				}
 				fclose($out);
 				exit;
 			}
 
 			/**
-			 * Pro-only: a full booking-list PDF export. Unlike the Pro per-bus manifest
-			 * (which needs a bus selected), this renders EVERY matching booking —
-			 * respecting the current filters — as a landscape table, so admins can
-			 * export the whole list to PDF without picking a bus. Built with the same
-			 * mPDF the Pro add-on ships, but from our own query (the CSV's twin).
+			 * Drop a batch's primed post meta once its rows have been written.
+			 *
+			 * update_meta_cache() is what makes a batch cheap (one query instead of one
+			 * per field), but nothing re-reads a booking after its line has left, so
+			 * holding it only grows the request. Installs on a persistent object cache
+			 * just re-prime these ids on demand — nothing else walks the whole booking
+			 * table, so there is no warm cache worth keeping here.
+			 */
+			private function release_meta_cache(array $ids) {
+				foreach ($ids as $id) {
+					wp_cache_delete((int) $id, 'post_meta');
+				}
+			}
+
+			/**
+			 * The passenger-form columns an export should carry: field_id => label.
+			 *
+			 * Buses configure their booking form as two post-meta lists — the built-in
+			 * fields (wbtm_attendee_info) and the admin's own additions
+			 * (wbtm_custom_attendee_info) — and every booked seat stores whatever the
+			 * passenger typed under the same field ids. The bus config is read first so
+			 * headers use the configured labels in the configured order (and stay
+			 * consistent even when a passenger left a field blank); a second pass over
+			 * the bookings themselves picks up any field that has since been removed or
+			 * renamed in the form, so previously-collected answers can never silently
+			 * drop out of the export.
+			 *
+			 * Only buses present in the exported set are inspected, so a filtered export
+			 * gets exactly that bus's fields rather than every field on the site.
+			 */
+			private function passenger_field_columns(array $ids) {
+				$cols    = array();
+				$bus_ids = array();
+				// Both passes below walk every exported booking, so their meta is read in
+				// bounded batches (see get_stats()) and only the small $bus_ids / $cols
+				// summaries are kept — an unfiltered export must not have to hold the
+				// whole booking meta table in memory just to work out its columns.
+				foreach (array_chunk($ids, self::STATS_CHUNK) as $chunk) {
+					foreach ($this->stats_meta_map($chunk, array('wbtm_bus_id')) as $meta_row) {
+						$bus_id = isset($meta_row['wbtm_bus_id']) ? (int) $meta_row['wbtm_bus_id'] : 0;
+						if ($bus_id > 0) {
+							$bus_ids[$bus_id] = true;
+						}
+					}
+				}
+				foreach (array_keys($bus_ids) as $bus_id) {
+					foreach (array('wbtm_attendee_info', 'wbtm_custom_attendee_info') as $meta_key) {
+						$fields = get_post_meta($bus_id, $meta_key, true);
+						if (!is_array($fields)) {
+							continue;
+						}
+						foreach ($fields as $field) {
+							if (!is_array($field) || empty($field['field_id'])) {
+								continue;
+							}
+							// 'active' absent means active (older bus configs predate the flag).
+							if (array_key_exists('active', $field) && !$field['active']) {
+								continue;
+							}
+							$field_id = (string) $field['field_id'];
+							if (isset($cols[$field_id])) {
+								continue;
+							}
+							$label = '';
+							if (!empty($field['field_label'])) {
+								$label = $field['field_label'];
+							} elseif (!empty($field['d_label'])) {
+								$label = $field['d_label'];
+							}
+							$cols[$field_id] = $label !== '' ? $label : $this->humanize_field_id($field_id);
+						}
+					}
+				}
+				// Labels already claimed by the bus config, lowercased for comparison. A
+				// booking-level field carrying one of these is the SAME question under a
+				// different id (a renamed field id, an older form revision), so it must
+				// merge into the existing column — passenger_field_answer() finds its value
+				// by label. Adding a second column instead printed the answer twice.
+				$claimed = array();
+				foreach ($cols as $existing_label) {
+					$claimed[strtolower(trim((string) $existing_label))] = true;
+				}
+				foreach (array_chunk($ids, self::STATS_CHUNK) as $chunk) {
+					foreach ($this->stats_meta_map($chunk, array('wbtm_attendee_info')) as $meta_row) {
+						$info = isset($meta_row['wbtm_attendee_info']) ? $meta_row['wbtm_attendee_info'] : '';
+						if (!is_array($info)) {
+							continue;
+						}
+						foreach ($info as $field_id => $field) {
+							// Legacy bookings store a numerically-indexed list instead of a
+							// field_id map; those are matched by label in passenger_field_answer().
+							if (!is_string($field_id) || $field_id === '' || isset($cols[$field_id])) {
+								continue;
+							}
+							$label = (is_array($field) && !empty($field['name'])) ? $field['name'] : '';
+							$label = $label !== '' ? $label : $this->humanize_field_id($field_id);
+							$key   = strtolower(trim($label));
+							if (isset($claimed[$key])) {
+								continue;
+							}
+							$claimed[$key]   = true;
+							$cols[$field_id] = $label;
+						}
+					}
+				}
+				return $cols;
+			}
+
+			/**
+			 * A booking's passenger-form answers, indexed both by field id and by the
+			 * label stored alongside each answer. The label index is what lets legacy
+			 * bookings (stored as a numeric list of {name, value} pairs rather than a
+			 * field_id map) still line up with the columns.
+			 */
+			private function passenger_field_answers($id) {
+				$answers = array('by_id' => array(), 'by_label' => array());
+				$info    = get_post_meta($id, 'wbtm_attendee_info', true);
+				if (!is_array($info)) {
+					return $answers;
+				}
+				foreach ($info as $field_id => $field) {
+					$value = is_array($field) ? ($field['value'] ?? '') : $field;
+					$value = is_array($value) ? implode(', ', $value) : (string) $value;
+					if (is_string($field_id) && $field_id !== '') {
+						$answers['by_id'][$field_id] = $value;
+					}
+					$label = (is_array($field) && !empty($field['name'])) ? (string) $field['name'] : '';
+					if ($label !== '' && !isset($answers['by_label'][$label])) {
+						$answers['by_label'][$label] = $value;
+					}
+				}
+				return $answers;
+			}
+
+			/**
+			 * One passenger-form answer for one column — by field id, falling back to
+			 * the column label for legacy bookings. Missing answers export as blank so
+			 * every row keeps the same column count as the header.
+			 */
+			private function passenger_field_answer(array $answers, $field_id, $label) {
+				if (isset($answers['by_id'][$field_id])) {
+					return $answers['by_id'][$field_id];
+				}
+				if ($label !== '' && isset($answers['by_label'][$label])) {
+					return $answers['by_label'][$label];
+				}
+				return '';
+			}
+
+			/**
+			 * Readable header for a field that carries no configured label
+			 * (wbtm_emergency_contact => "Emergency Contact").
+			 */
+			private function humanize_field_id($field_id) {
+				$clean = preg_replace('/^wbtm[_-]/', '', (string) $field_id);
+				return ucwords(str_replace(array('_', '-'), ' ', $clean));
+			}
+			/**
+			 * Pro-only: export every matching booking (respecting the current filters)
+			 * as PDF Booking Confirmation cards — one card per booking, page-broken
+			 * between them.
+			 *
+			 * The card is the Pro add-on's shared ticket design
+			 * (WBTM_Pro_Pdf::booking_card_html), the very same renderer behind the
+			 * per-booking "Download Ticket (PDF)". Rendering it here rather than
+			 * re-implementing the layout is the point: an operator's bulk export and a
+			 * passenger's own ticket are then guaranteed to be identical documents.
 			 */
 			public function handle_export_pdf() {
 				if (!current_user_can('manage_options') || !$this->is_pro()) {
@@ -532,131 +869,197 @@
 				if (!class_exists('WBTM_Pro_Pdf') || !WBTM_Pro_Pdf::is_mpdf_available()) {
 					wp_die(esc_html__('PDF generation is unavailable. Please install the MagePeople PDF Support plugin.', 'bus-ticket-booking-with-seat-reservation'));
 				}
+				if (!method_exists('WBTM_Pro_Pdf', 'booking_card_html')) {
+					wp_die(esc_html__('Please update the Bus Ticket Booking PRO add-on to export booking cards.', 'bus-ticket-booking-with-seat-reservation'));
+				}
 
 				$args = $this->build_query_args(-1, 1);
 				$ids  = get_posts(array_merge($args, array('fields' => 'ids')));
+				if (empty($ids)) {
+					wp_die(esc_html__('No bookings matched, so there is nothing to export.', 'bus-ticket-booking-with-seat-reservation'));
+				}
 
-				$rows = '';
-				$grand_total  = 0;
-				$grand_extras = 0;
-				$grand_tax    = 0;
-				foreach ($ids as $id) {
-					$bus_id = (int) get_post_meta($id, 'wbtm_bus_id', true);
-					$order_id = get_post_meta($id, 'wbtm_order_id', true);
-					$pax    = $this->passenger_bits($id);
-					$name   = get_post_meta($id, 'wbtm_user_name', true) ?: $pax['name'];
-					$phone  = get_post_meta($id, 'wbtm_user_phone', true) ?: $pax['phone'];
-					$bp     = get_post_meta($id, 'wbtm_boarding_point', true);
-					$dp     = get_post_meta($id, 'wbtm_dropping_point', true);
-					$jdate  = get_post_meta($id, 'wbtm_boarding_time', true) ?: get_post_meta($id, 'wbtm_booking_date', true);
-					$seat   = get_post_meta($id, 'wbtm_seat', true);
-					$ticket = get_post_meta($id, 'wbtm_ticket', true);
-					$fare   = (float) get_post_meta($id, 'wbtm_bus_fare', true);
-					$extras = $this->extra_services_total($id);
-					$total  = $fare + $extras;
-					// $total is tax-inclusive already; $tax is the slice of it that is tax.
-					$tax    = $this->booking_tax($id);
-					$dep    = $this->deposit_info($id);
-					$status = get_post_meta($id, 'wbtm_order_status', true);
-					$leg    = get_post_meta($id, 'wbtm_journey_type', true) === 'return' ? esc_html__('Return', 'bus-ticket-booking-with-seat-reservation') : esc_html__('Outbound', 'bus-ticket-booking-with-seat-reservation');
-					$source = $this->booking_source($id) === 'standalone' ? esc_html__('Custom', 'bus-ticket-booking-with-seat-reservation') : esc_html__('WooCommerce', 'bus-ticket-booking-with-seat-reservation');
-					$grand_total  += $total;
-					$grand_extras += $extras;
-					$grand_tax    += $tax;
+				// "Merge Pdf Ticket" (PDF settings) applies here too: with it on, the
+				// seats one order booked on one journey share a single card instead of
+				// getting a page each, so a bus-wise or whole-site export prints exactly
+				// the documents the passengers themselves download. The grouping lives in
+				// the Pro generator, so this export can't drift from the ticket download.
+				// Only the ids the current filters matched are grouped — a filtered
+				// export never pulls in seats the operator didn't ask for.
+				//
+				// Older Pro builds have no grouper; fall back to one card per booking
+				// rather than fataling on a missing method.
+				$card_groups = method_exists('WBTM_Pro_Pdf', 'group_bookings_for_merge')
+					? WBTM_Pro_Pdf::group_bookings_for_merge($ids)
+					: array_map(static function ($id) { return array($id); }, array_values($ids));
 
-					$route = trim($bp . ($dp ? ' → ' . $dp : ''));
-					$cust  = esc_html($name ?: '—') . ($phone ? '<br><span style="color:#777;">' . esc_html($phone) . '</span>' : '');
-					$seatt = esc_html($this->seat_label($id)) . ($ticket ? '<br><span style="color:#777;">' . esc_html($ticket) . '</span>' : '');
-					$exlabel = $this->extra_services_label($id);
-					$excell  = $extras > 0
-						? wp_strip_all_tags(WBTM_Global_Function::format_price($extras)) . ($exlabel ? '<br><span style="color:#777;">' . esc_html($exlabel) . '</span>' : '')
-						: '—';
-					$taxcell = $tax > 0 ? wp_strip_all_tags(WBTM_Global_Function::format_price($tax)) : '—';
-					// Deposit bookings show what was actually collected vs still owed,
-					// since the Total column is the full (tax-inclusive) ticket price.
-					$depnote = '';
-					if ($dep['is_deposit'] && $dep['remaining'] > 0) {
-						$depnote = '<br><span style="color:#c0392b;">' . esc_html(sprintf(
-							/* translators: 1: amount paid so far, 2: outstanding balance. */
-							__('paid %1$s · due %2$s', 'bus-ticket-booking-with-seat-reservation'),
-							wp_strip_all_tags(WBTM_Global_Function::format_price($dep['paid'])),
-							wp_strip_all_tags(WBTM_Global_Function::format_price($dep['remaining']))
-						)) . '</span>';
+				// One card per page. The stylesheet is emitted once for the whole
+				// document — repeating it per card would multiply the HTML that mPDF
+				// has to run through PCRE for no benefit.
+				$html = WBTM_Pro_Pdf::booking_card_css();
+				$last = count($card_groups) - 1;
+				foreach ($card_groups as $index => $card_group) {
+					$html .= WBTM_Pro_Pdf::booking_card_html($card_group);
+					if ($index < $last) {
+						$html .= '<pagebreak />';
 					}
-
-					$rows .= '<tr>'
-						. '<td>#' . esc_html($order_id ?: $id) . '<br><span style="color:#999;">ID ' . esc_html($id) . '</span></td>'
-						. '<td>' . esc_html($source) . '</td>'
-						. '<td>' . $cust . '</td>'
-						. '<td>' . esc_html($bus_id ? get_the_title($bus_id) : '—') . '</td>'
-						. '<td>' . esc_html($route ?: '—') . '</td>'
-						. '<td>' . esc_html($jdate ?: '—') . '</td>'
-						. '<td>' . $seatt . '</td>'
-						. '<td>' . wp_strip_all_tags(WBTM_Global_Function::format_price($fare)) . '</td>'
-						. '<td>' . $excell . '</td>'
-						. '<td>' . $taxcell . '</td>'
-						. '<td>' . wp_strip_all_tags(WBTM_Global_Function::format_price($total)) . $depnote . '</td>'
-						. '<td>' . esc_html(ucfirst(str_replace('wc-', '', (string) $status)) ?: '—') . '</td>'
-						. '<td>' . esc_html($leg) . '</td>'
-						. '</tr>';
-				}
-				if ($rows === '') {
-					$rows = '<tr><td colspan="13" style="text-align:center;color:#999;padding:18px;">' . esc_html__('No bookings found.', 'bus-ticket-booking-with-seat-reservation') . '</td></tr>';
 				}
 
-				$generated = esc_html(date_i18n(get_option('date_format') . ' ' . get_option('time_format')));
-				$count     = count($ids);
-				$html  = '<style>'
-					. 'body{font-family:sans-serif;color:#333;font-size:9px;}'
-					. 'h1{font-size:15px;margin:0 0 2px;}'
-					. '.meta{color:#777;font-size:9px;margin:0 0 10px;}'
-					. 'table{width:100%;border-collapse:collapse;}'
-					. 'th{background:#f1f5f9;text-align:left;padding:6px 7px;font-size:8.5px;text-transform:uppercase;border-bottom:1px solid #cbd5e1;}'
-					. 'td{padding:6px 7px;border-bottom:1px solid #eef2f6;vertical-align:top;}'
-					. 'tfoot td{font-weight:bold;border-top:1px solid #cbd5e1;}'
-					. '</style>';
-				$html .= '<h1>' . esc_html__('Booking List', 'bus-ticket-booking-with-seat-reservation') . '</h1>';
-				$html .= '<p class="meta">' . sprintf(
-					/* translators: 1: number of bookings, 2: date/time generated. */
-					esc_html__('%1$s booking(s) — generated %2$s', 'bus-ticket-booking-with-seat-reservation'),
-					esc_html(number_format_i18n($count)),
-					$generated
-				) . '</p>';
-				$html .= '<table><thead><tr>'
-					. '<th>' . esc_html__('Booking', 'bus-ticket-booking-with-seat-reservation') . '</th>'
-					. '<th>' . esc_html__('Source', 'bus-ticket-booking-with-seat-reservation') . '</th>'
-					. '<th>' . esc_html__('Customer', 'bus-ticket-booking-with-seat-reservation') . '</th>'
-					. '<th>' . esc_html__('Bus', 'bus-ticket-booking-with-seat-reservation') . '</th>'
-					. '<th>' . esc_html__('Route', 'bus-ticket-booking-with-seat-reservation') . '</th>'
-					. '<th>' . esc_html__('Journey Date', 'bus-ticket-booking-with-seat-reservation') . '</th>'
-					. '<th>' . esc_html__('Seat / Ticket', 'bus-ticket-booking-with-seat-reservation') . '</th>'
-					. '<th>' . esc_html__('Fare', 'bus-ticket-booking-with-seat-reservation') . '</th>'
-					. '<th>' . esc_html__('Extra Services', 'bus-ticket-booking-with-seat-reservation') . '</th>'
-					. '<th>' . esc_html__('Tax (incl.)', 'bus-ticket-booking-with-seat-reservation') . '</th>'
-					. '<th>' . esc_html__('Total', 'bus-ticket-booking-with-seat-reservation') . '</th>'
-					. '<th>' . esc_html__('Status', 'bus-ticket-booking-with-seat-reservation') . '</th>'
-					. '<th>' . esc_html__('Leg', 'bus-ticket-booking-with-seat-reservation') . '</th>'
-					. '</tr></thead><tbody>' . $rows . '</tbody>'
-					. '<tfoot><tr><td colspan="8" style="text-align:right;">' . esc_html__('Grand Total', 'bus-ticket-booking-with-seat-reservation') . '</td>'
-					. '<td>' . wp_strip_all_tags(WBTM_Global_Function::format_price($grand_extras)) . '</td>'
-					. '<td>' . wp_strip_all_tags(WBTM_Global_Function::format_price($grand_tax)) . '</td>'
-					. '<td>' . wp_strip_all_tags(WBTM_Global_Function::format_price($grand_total)) . '</td><td colspan="2"></td></tr></tfoot>'
-					. '</table>';
-
-				// Raise PCRE limits for large lists (mirrors the Pro generator's guard),
-				// so mPDF's WriteHTML() never fatals on a long table.
+				// Raise PCRE limits for large exports (mirrors the Pro generator's guard),
+				// so mPDF's WriteHTML() never fatals on a long document.
 				$needed = max(1000000, strlen($html) * 3);
 				if ((int) ini_get('pcre.backtrack_limit') < $needed) { @ini_set('pcre.backtrack_limit', (string) $needed); }
 				if ((int) ini_get('pcre.recursion_limit') < 200000) { @ini_set('pcre.recursion_limit', '200000'); }
 
 				try {
-					$mpdf = new \Mpdf\Mpdf(array('mode' => 'utf-8', 'format' => 'A4-L', 'margin_top' => 12, 'margin_bottom' => 12, 'margin_left' => 10, 'margin_right' => 10));
+					$mpdf = new \Mpdf\Mpdf(array(
+						'mode'          => 'utf-8',
+						'format'        => 'A4',
+						// Tight margins on purpose: the card is ~264mm tall, so 10/12 left
+						// only ~11mm of slack — a single extra passenger field tipped it onto
+						// a second page and left a large void behind. 6/6 gives ~21mm of
+						// headroom and shrinks the unused strip under the card.
+						'margin_top'    => 6,
+						'margin_bottom' => 8,
+						'margin_left'   => 10,
+						'margin_right'  => 10,
+						// Match the card stylesheet so the footer resolves the same glyphs.
+						'default_font'  => 'freesans',
+					));
+					// Page numbers only — the card carries its own identity, so the footer
+					// stays out of its way.
+					$mpdf->SetHTMLFooter(
+						'<table width="100%" style="font-family:freesans;font-size:7pt;color:#a8b3c2;"><tr>'
+						. '<td>' . esc_html(get_bloginfo('name')) . '</td>'
+						. '<td style="text-align:right;">' . esc_html__('Page', 'bus-ticket-booking-with-seat-reservation') . ' {PAGENO} / {nbpg}</td>'
+						. '</tr></table>'
+					);
 					$mpdf->WriteHTML($html);
 					$mpdf->Output('bookings-' . gmdate('Y-m-d') . '.pdf', 'D');
 				} catch (\Throwable $e) {
 					error_log('WBTM Booking List PDF export failed — ' . $e->getMessage());
 					wp_die(esc_html__('Could not generate the PDF. Please try again.', 'bus-ticket-booking-with-seat-reservation'));
 				}
+				exit;
+			}
+
+			/**
+			 * Pro-only: export the matching bookings (respecting the current filters) as
+			 * the landscape PASSENGER MANIFEST — the same document the Sales Report's
+			 * per-bus PDF button produces, but scoped to whatever this screen selected.
+			 *
+			 * Renders via WBTM_Pro_Pdf::manifest_html() with an explicit booking-id list
+			 * rather than redirecting into the Pro PDF endpoint with filter args, for two
+			 * reasons: the manifest's own query hard-filters to completed / processing /
+			 * partially-paid (so an on-hold or pending selection would come back empty or
+			 * short), and a whole-site export is far more ids than a URL can carry.
+			 *
+			 * "Merge Pdf Ticket" applies inside the template, so a merged manifest puts
+			 * the seats of one order on one line.
+			 */
+			public function handle_export_manifest() {
+				if (!current_user_can('manage_options') || !$this->is_pro()) {
+					wp_die(esc_html__('You do not have permission to do that.', 'bus-ticket-booking-with-seat-reservation'));
+				}
+				check_admin_referer('wbtm_bkl_export_manifest');
+				if (!class_exists('WBTM_Pro_Pdf') || !WBTM_Pro_Pdf::is_mpdf_available()) {
+					wp_die(esc_html__('PDF generation is unavailable. Please install the MagePeople PDF Support plugin.', 'bus-ticket-booking-with-seat-reservation'));
+				}
+				if (!method_exists('WBTM_Pro_Pdf', 'manifest_html')) {
+					wp_die(esc_html__('Please update the Bus Ticket Booking PRO add-on to export the passenger manifest.', 'bus-ticket-booking-with-seat-reservation'));
+				}
+
+				$args = $this->build_query_args(-1, 1);
+				$ids  = get_posts(array_merge($args, array('fields' => 'ids')));
+				if (empty($ids)) {
+					wp_die(esc_html__('No bookings matched, so there is nothing to export.', 'bus-ticket-booking-with-seat-reservation'));
+				}
+
+				$html = WBTM_Pro_Pdf::manifest_html($ids);
+				if (trim($html) === '') {
+					wp_die(esc_html__('Could not build the passenger manifest.', 'bus-ticket-booking-with-seat-reservation'));
+				}
+
+				// Raise PCRE limits for large exports (mirrors handle_export_pdf()).
+				$needed = max(1000000, strlen($html) * 3);
+				if ((int) ini_get('pcre.backtrack_limit') < $needed) { @ini_set('pcre.backtrack_limit', (string) $needed); }
+				if ((int) ini_get('pcre.recursion_limit') < 200000) { @ini_set('pcre.recursion_limit', '200000'); }
+
+				try {
+					// Landscape, for the same reason the Pro generator uses it: a dozen
+					// columns plus custom passenger fields do not fit portrait A4.
+					$mpdf = new \Mpdf\Mpdf(array(
+						'mode'          => 'utf-8',
+						'format'        => 'A4-L',
+						'margin_top'    => 8,
+						'margin_bottom' => 8,
+						'margin_left'   => 8,
+						'margin_right'  => 8,
+						'default_font'  => 'freesans',
+					));
+					$mpdf->SetHTMLFooter(
+						'<table width="100%" style="font-family:freesans;font-size:7pt;color:#a8b3c2;"><tr>'
+						. '<td>' . esc_html(get_bloginfo('name')) . '</td>'
+						. '<td style="text-align:right;">' . esc_html__('Page', 'bus-ticket-booking-with-seat-reservation') . ' {PAGENO} / {nbpg}</td>'
+						. '</tr></table>'
+					);
+					$mpdf->WriteHTML($html);
+					$mpdf->Output('passenger-list-' . gmdate('Y-m-d') . '.pdf', 'D');
+				} catch (\Throwable $e) {
+					error_log('WBTM Booking List manifest export failed — ' . $e->getMessage());
+					wp_die(esc_html__('Could not generate the PDF. Please try again.', 'bus-ticket-booking-with-seat-reservation'));
+				}
+				exit;
+			}
+
+			/**
+			 * Pro-only: print one thermal (POS) receipt ticket per matching booking as a
+			 * single roll. The receipt layout itself is the Pro add-on's, so this resolves
+			 * the booking set from the shared query builder and hands the id list to the
+			 * Pro generator (which already owns roll width, height estimation and the
+			 * per-ticket template) rather than duplicating any of that here.
+			 *
+			 * Capped at MAX_THERMAL_TICKETS: this is meant for a counter or a departure,
+			 * the ids travel in the redirect URL, and nobody prints thousands of receipts
+			 * by accident. Over the cap we stop and say so instead of silently truncating.
+			 */
+			const MAX_THERMAL_TICKETS = 200;
+
+			public function handle_export_thermal() {
+				if (!current_user_can('manage_options') || !$this->is_pro()) {
+					wp_die(esc_html__('You do not have permission to do that.', 'bus-ticket-booking-with-seat-reservation'));
+				}
+				check_admin_referer('wbtm_bkl_export_thermal');
+				if (!class_exists('WBTM_Pro_Pdf') || !WBTM_Pro_Pdf::is_mpdf_available()) {
+					wp_die(esc_html__('PDF generation is unavailable. Please install the MagePeople PDF Support plugin.', 'bus-ticket-booking-with-seat-reservation'));
+				}
+				if (!class_exists('WBTM_Global_Function') || WBTM_Global_Function::get_settings('wbtm_pdf_settings', 'thermal_ticket_enable', 'yes') !== 'yes') {
+					wp_die(esc_html__('Thermal (POS) tickets are turned off in PDF settings.', 'bus-ticket-booking-with-seat-reservation'));
+				}
+
+				$args = $this->build_query_args(-1, 1);
+				$ids  = get_posts(array_merge($args, array('fields' => 'ids')));
+				if (empty($ids)) {
+					wp_die(esc_html__('No bookings matched, so there is nothing to print.', 'bus-ticket-booking-with-seat-reservation'));
+				}
+				if (count($ids) > self::MAX_THERMAL_TICKETS) {
+					wp_die(esc_html(sprintf(
+						/* translators: 1: number of matching bookings, 2: maximum allowed. */
+						__('That selection is %1$s bookings and thermal printing is capped at %2$s tickets per run. Narrow it down — by bus, departure date, or by ticking rows — and try again.', 'bus-ticket-booking-with-seat-reservation'),
+						number_format_i18n(count($ids)),
+						number_format_i18n(self::MAX_THERMAL_TICKETS)
+					)));
+				}
+
+				// get_pdf_url() ends in wp_nonce_url(), which esc_html()s the result for use
+				// in an href — so its separators arrive as "&amp;". Sent as a Location
+				// header that would become a parameter literally named "amp;attendee_ids"
+				// and the roll would come back blank, so decode back to a real URL first.
+				$pdf_url = wp_specialchars_decode(WBTM_Pro_Pdf::get_pdf_url(array(
+					'attendee_ids' => implode(',', array_map('absint', $ids)),
+					'thermal'      => 1,
+				)), ENT_QUOTES);
+				wp_safe_redirect($pdf_url);
 				exit;
 			}
 
@@ -668,11 +1071,19 @@
 			 * the cards can never disagree with the rows on screen or with a bus-wise
 			 * export. With no filters set it naturally covers every booking.
 			 *
-			 * Everything is summed per booking (not in SQL) because the pieces simply
-			 * aren't SQL-summable: extra services live in a serialized blob, and tax
-			 * lives on the WooCommerce order, not on the booking post. One
-			 * update_meta_cache() primes the meta for the whole set so the per-booking
-			 * helpers below don't each fire their own query.
+			 * Everything is summed per booking (not in one SQL aggregate) because the
+			 * pieces aren't all SQL-summable: extra services live in a serialized blob.
+			 * The per-booking arithmetic below is therefore identical to the row/export
+			 * helpers (booking_total(), booking_tax_raw(), deposit_info()) — but the
+			 * meta it reads is fetched in bounded batches rather than one booking at a
+			 * time, because this is the only place that walks EVERY booking on the site.
+			 *
+			 * Priming the whole set at once (update_meta_cache() over every id, then
+			 * wc_get_order() per booking) held ~135 MB and ~23.5k queries on a 4.5k-seat
+			 * install and fatalled the screen on a 256 MB limit. Batching keeps the
+			 * footprint flat as the booking table grows: each pass holds one chunk of
+			 * meta, and the seat's WooCommerce tax comes from the order line-item tables
+			 * directly instead of hydrating thousands of WC_Order objects.
 			 */
 			private function get_stats() {
 				$ids = get_posts(array_merge($this->build_query_args(-1, 1), array('fields' => 'ids')));
@@ -686,25 +1097,90 @@
 				if (empty($ids)) {
 					return $empty;
 				}
-				update_meta_cache('post', $ids);
 
 				$revenue = 0.0;
 				$tax     = 0.0;
 				$due     = 0.0;
 				$buses   = array();
-				foreach ($ids as $id) {
-					// Revenue is the tax-inclusive amount customers actually paid
-					// (fare + extras); $tax is the slice of it that is tax, so the two
-					// must never be added together.
-					$revenue += $this->booking_total($id);
-					// Summed unrounded, then rounded once — rounding each seat first
-					// would drift on multi-seat lines.
-					$tax     += $this->booking_tax_raw($id);
-					$dep      = $this->deposit_info($id);
-					$due     += $dep['remaining'];
-					$bus_id   = (int) get_post_meta($id, 'wbtm_bus_id', true);
-					if ($bus_id > 0) {
-						$buses[$bus_id] = true;
+				// A per-booking extra service is stored on every seat it covers, so it
+				// must be counted ONCE per charge group — the seats of one order line on
+				// one bus at one departure. Rows on screen show each seat's share of that
+				// same charge (see extra_services_total()), and the shares sum back to it,
+				// so the cards and the rows still reconcile. Keyed exactly like
+				// WBTM_Functions::extra_service_charge_group(), and tracked across chunks
+				// so a group split by batching is not counted twice.
+				$charged_groups = array();
+				foreach (array_chunk($ids, self::STATS_CHUNK) as $chunk) {
+					$meta     = $this->stats_meta_map($chunk, array(
+						'wbtm_bus_fare',
+						'wbtm_extra_services',
+						'wbtm_bus_id',
+						'wbtm_order_id',
+						'wbtm_item_id',
+						'wbtm_boarding_time',
+						'wbtm_payment_plan',
+						'wbtm_deposit_paid',
+						'wbtm_remaining_due',
+					));
+					$seat_tax = $this->stats_seat_tax_map($meta);
+
+					foreach ($chunk as $id) {
+						$row = isset($meta[$id]) ? $meta[$id] : array();
+
+						// Revenue is the tax-inclusive amount customers actually paid
+						// (fare + extras); $tax is the slice of it that is tax, so the two
+						// must never be added together. Mirrors booking_total().
+						$revenue += isset($row['wbtm_bus_fare']) ? (float) $row['wbtm_bus_fare'] : 0.0;
+						$svcs     = isset($row['wbtm_extra_services']) ? $row['wbtm_extra_services'] : '';
+						if (is_array($svcs)) {
+							$order_id  = isset($row['wbtm_order_id']) ? $row['wbtm_order_id'] : '';
+							$group_key = $order_id
+								? 'o' . $order_id
+									. '|i' . (int) ($row['wbtm_item_id'] ?? 0)
+									. '|b' . (int) ($row['wbtm_bus_id'] ?? 0)
+									. '|t' . (string) ($row['wbtm_boarding_time'] ?? '')
+								: 'lone_' . (int) $id;
+							foreach ($svcs as $svc_index => $svc) {
+								if (!is_array($svc)) {
+									continue;
+								}
+								$line = WBTM_Functions::ex_service_line_total($svc, 1);
+								if (($svc['charge_type'] ?? 'per_booking') === 'per_passenger') {
+									$revenue += $line;
+									continue;
+								}
+								// The services array is copied verbatim onto every seat of
+								// the group, so the index identifies the same charge on each
+								// of them — safe even when a booking holds two lines with the
+								// same name and price.
+								$svc_key = $group_key . '|s' . $svc_index . '|' . strtolower((string) ($svc['name'] ?? ''));
+								if (isset($charged_groups[$svc_key])) {
+									continue;
+								}
+								$charged_groups[$svc_key] = true;
+								$revenue += $line;
+							}
+						}
+
+						// Summed unrounded, then rounded once — rounding each seat first
+						// would drift on multi-seat lines. Mirrors booking_tax_raw().
+						$item_id = isset($row['wbtm_item_id']) ? (int) $row['wbtm_item_id'] : 0;
+						if ($item_id > 0 && isset($seat_tax[$item_id])) {
+							$tax += $seat_tax[$item_id];
+						}
+
+						// Mirrors deposit_info(): only bookings actually on a payment plan
+						// carry a balance, and a balance never counts as negative.
+						$plan = isset($row['wbtm_payment_plan']) ? (string) $row['wbtm_payment_plan'] : '';
+						$paid = isset($row['wbtm_deposit_paid']) ? $row['wbtm_deposit_paid'] : '';
+						if ($plan === 'deposit' || $plan === 'fully_paid' || ($paid !== '' && $paid !== false)) {
+							$due += max(0.0, isset($row['wbtm_remaining_due']) ? (float) $row['wbtm_remaining_due'] : 0.0);
+						}
+
+						$bus_id = isset($row['wbtm_bus_id']) ? (int) $row['wbtm_bus_id'] : 0;
+						if ($bus_id > 0) {
+							$buses[$bus_id] = true;
+						}
 					}
 				}
 				return array(
@@ -714,6 +1190,106 @@
 					'total_tax'         => round($tax, 2),
 					'total_outstanding' => $due,
 				);
+			}
+
+			/**
+			 * post_id => [ meta_key => value ] for one chunk of bookings, in a single
+			 * query. Deliberately equivalent to get_post_meta($id, $key, true) for every
+			 * key asked for: values are unserialized the same way, a key stored more than
+			 * once resolves to its first row (hence ORDER BY meta_id), and a key that was
+			 * never stored is simply absent so callers fall back to their own default.
+			 *
+			 * Unlike update_meta_cache() this returns ONLY the keys requested and keeps
+			 * nothing in the object cache, so walking the whole booking table costs one
+			 * chunk of meta at a time instead of every meta row the site has ever written.
+			 */
+			private function stats_meta_map(array $ids, array $keys) {
+				global $wpdb;
+				if (empty($ids) || empty($keys)) {
+					return array();
+				}
+				$id_placeholders  = implode(',', array_fill(0, count($ids), '%d'));
+				$key_placeholders = implode(',', array_fill(0, count($keys), '%s'));
+				$rows = $wpdb->get_results(
+					$wpdb->prepare(
+						"SELECT post_id, meta_key, meta_value
+						   FROM {$wpdb->postmeta}
+						  WHERE post_id IN ($id_placeholders)
+						    AND meta_key IN ($key_placeholders)
+						  ORDER BY meta_id ASC",
+						array_merge(array_map('intval', $ids), array_map('strval', $keys))
+					),
+					ARRAY_A
+				);
+				$map = array();
+				foreach ((array) $rows as $row) {
+					$post_id = (int) $row['post_id'];
+					$key     = $row['meta_key'];
+					if (isset($map[$post_id]) && array_key_exists($key, $map[$post_id])) {
+						continue; // first value wins, exactly like get_post_meta( …, true )
+					}
+					$map[$post_id][$key] = maybe_unserialize($row['meta_value']);
+				}
+				return $map;
+			}
+
+			/**
+			 * order_item_id => this seat's share of the line item's WooCommerce tax, for
+			 * the bookings in one stats_meta_map() chunk.
+			 *
+			 * Same result as booking_tax_raw()'s wc_get_order()->get_item() lookup, read
+			 * straight from the order line-item tables (which HPOS leaves in place) so a
+			 * whole-site total doesn't have to hydrate thousands of WC_Order objects:
+			 *   - _line_tax is the tax WooCommerce stored for the entire line item, so it
+			 *     is divided by _qty for this one seat's share, as before;
+			 *   - the join back to wbtm_order_id reproduces get_item() returning false for
+			 *     an item that isn't on the booking's own order;
+			 *   - a booking with no order/item, or whose order has been deleted, yields no
+			 *     entry at all — the caller then contributes 0.0, as before.
+			 */
+			private function stats_seat_tax_map(array $meta) {
+				if (!function_exists('wc_get_order')) {
+					return array(); // standalone (no-WooCommerce) mode: no tax exists
+				}
+				$order_of_item = array();
+				foreach ($meta as $row) {
+					$order_id = isset($row['wbtm_order_id']) ? (int) $row['wbtm_order_id'] : 0;
+					$item_id  = isset($row['wbtm_item_id']) ? (int) $row['wbtm_item_id'] : 0;
+					if ($order_id > 0 && $item_id > 0) {
+						$order_of_item[$item_id] = $order_id;
+					}
+				}
+				if (empty($order_of_item)) {
+					return array();
+				}
+				global $wpdb;
+				$item_ids     = array_keys($order_of_item);
+				$placeholders = implode(',', array_fill(0, count($item_ids), '%d'));
+				$rows = $wpdb->get_results(
+					$wpdb->prepare(
+						"SELECT oi.order_item_id, oi.order_id,
+						        MAX(CASE WHEN im.meta_key = '_line_tax' THEN im.meta_value END) AS line_tax,
+						        MAX(CASE WHEN im.meta_key = '_qty' THEN im.meta_value END) AS qty
+						   FROM {$wpdb->prefix}woocommerce_order_items oi
+						   LEFT JOIN {$wpdb->prefix}woocommerce_order_itemmeta im
+						          ON im.order_item_id = oi.order_item_id
+						         AND im.meta_key IN ('_line_tax', '_qty')
+						  WHERE oi.order_item_id IN ($placeholders)
+						  GROUP BY oi.order_item_id, oi.order_id",
+						array_map('intval', $item_ids)
+					),
+					ARRAY_A
+				);
+				$seat_tax = array();
+				foreach ((array) $rows as $row) {
+					$item_id = (int) $row['order_item_id'];
+					if (!isset($order_of_item[$item_id]) || $order_of_item[$item_id] !== (int) $row['order_id']) {
+						continue;
+					}
+					$qty = max(1, (int) $row['qty']);
+					$seat_tax[$item_id] = (float) $row['line_tax'] / $qty;
+				}
+				return $seat_tax;
 			}
 
 			/**
@@ -734,6 +1310,14 @@
 					return $args;
 				}
 				$f = $this->get_filter_values();
+
+				// Explicit booking ids (the export modal's "Selected bookings" scope).
+				// get_filter_values() collapses an unparseable list to array(0) rather
+				// than array(), because WP_Query ignores an EMPTY post__in and would
+				// silently widen a hand-picked export to every booking.
+				if (!empty($f['ids'])) {
+					$args['post__in'] = $f['ids'];
+				}
 
 				// Per-page override (Pro).
 				if ($per_page > 0 && $f['per_page'] > 0) {
@@ -849,7 +1433,21 @@
 				if ($per_page < 1 || $per_page > 500) {
 					$per_page = self::PER_PAGE;
 				}
+				// Hand-picked booking ids, used by the export modal's "Selected bookings"
+				// scope. A present-but-unparseable list becomes array(0) — a deliberately
+				// unmatchable post__in — so a malformed request exports nothing rather
+				// than everything (WP_Query ignores an empty post__in).
+				$ids = array();
+				if (isset($_GET['wbtm_bl_ids'])) {
+					$raw_ids  = wp_unslash($_GET['wbtm_bl_ids']);
+					$requested = is_array($raw_ids) ? $raw_ids : array_filter(array_map('trim', explode(',', (string) $raw_ids)), 'strlen');
+					$ids       = array_values(array_filter(array_map('absint', $requested)));
+					if (empty($ids) && !empty($requested)) {
+						$ids = array(0);
+					}
+				}
 				return array(
+					'ids'          => $ids,
 					'search'       => isset($_GET['wbtm_bl_s']) ? sanitize_text_field(wp_unslash($_GET['wbtm_bl_s'])) : '',
 					'status'       => isset($_GET['wbtm_bl_status']) ? sanitize_text_field(wp_unslash($_GET['wbtm_bl_status'])) : '',
 					'bus_id'       => isset($_GET['wbtm_bl_bus']) ? absint($_GET['wbtm_bl_bus']) : 0,
@@ -890,6 +1488,7 @@
 					'wbtm_bl_booked_from'  => $f['booked_from'],
 					'wbtm_bl_booked_to'    => $f['booked_to'],
 					'wbtm_bl_sort'         => $f['sort'],
+					'wbtm_bl_ids'          => $f['ids'] ? implode(',', $f['ids']) : '',
 				);
 				$args = array();
 				foreach ($map as $key => $value) {
@@ -1058,42 +1657,33 @@
 						</div>
 						<div class="wbtm-bkl-header-actions">
 							<?php if ($is_pro && $is_admin) : ?>
-								<?php
-									// Exports respect the active filters (bus, status, dates, search…) so a
-									// filtered view exports exactly those rows; with no filter set they
-									// export every booking. The filters travel to the handler as query
-									// args, which build_query_args() re-reads there.
-									$filter_args = $this->current_filter_query_args();
-									$export_url = wp_nonce_url(
-										add_query_arg(array_merge(array('action' => 'wbtm_bkl_export_csv'), $filter_args), admin_url('admin-post.php')),
-										'wbtm_bkl_export_csv'
-									);
-									// Full booking-list PDF export (Pro + mPDF). Renders EVERY
-									// booking via our own handler — so it works with or without a
-									// bus selected, exactly like Export CSV but as a PDF (the Pro
-									// per-bus manifest PDF stays available per-row for one ticket).
-									$pdf_available = class_exists('WBTM_Pro_Pdf') && WBTM_Pro_Pdf::is_mpdf_available();
-									$pdf_url = '';
-									if ($pdf_available) {
-										$pdf_url = wp_nonce_url(
-											add_query_arg(array_merge(array('action' => 'wbtm_bkl_export_pdf'), $filter_args), admin_url('admin-post.php')),
-											'wbtm_bkl_export_pdf'
-										);
-									}
-								?>
-								<?php if ($pdf_url) : ?>
-									<a href="<?php echo esc_url($pdf_url); ?>" target="_blank" rel="noopener noreferrer" class="wbtm-bkl-pro-cta wbtm-bkl-pro-cta-alt"><span class="dashicons dashicons-media-document"></span><?php esc_html_e('Export PDF', 'bus-ticket-booking-with-seat-reservation'); ?></a>
-								<?php endif; ?>
-								<a href="<?php echo esc_url($export_url); ?>" class="wbtm-bkl-pro-cta"><span class="dashicons dashicons-download"></span><?php esc_html_e('Export CSV', 'bus-ticket-booking-with-seat-reservation'); ?></a>
+								<button type="button" id="wbtm-bkl-export-open" class="wbtm-bkl-pro-cta">
+									<span class="dashicons dashicons-download"></span><?php esc_html_e('Export', 'bus-ticket-booking-with-seat-reservation'); ?>
+								</button>
 							<?php elseif (!$is_pro && $is_admin) : ?>
 								<a href="https://mage-people.com/product/addon-bus-ticket-booking-with-seat-reservation-pro/" target="_blank" rel="noopener noreferrer" class="wbtm-bkl-pro-cta"><span class="dashicons dashicons-star-filled"></span><?php esc_html_e('Upgrade to PRO', 'bus-ticket-booking-with-seat-reservation'); ?></a>
 							<?php endif; ?>
 						</div>
 					</div>
 
-					<?php $this->render_stats($is_pro); ?>
-
-					<?php $this->render_filters($is_pro); ?>
+					<?php
+						// Free installs blur the stats and the filter bar together behind ONE
+						// PRO badge. They used to carry a lock overlay each, which stacked two
+						// identical badges down the screen; the sections themselves still
+						// render (blurred, inert) so the shape of the feature is visible.
+						if (!$is_pro) : ?>
+						<div class="wbtm-bkl-locked wbtm-bkl-locked-group is-locked">
+							<?php $this->render_stats($is_pro, false); ?>
+							<?php $this->render_filters($is_pro, false); ?>
+							<div class="wbtm-bkl-lock-overlay">
+								<?php echo wp_kses_post($this->pro_badge_html()); ?>
+								<p><?php esc_html_e('Booking analytics, search, filtering and the CSV / PDF / thermal exports are all PRO features.', 'bus-ticket-booking-with-seat-reservation'); ?></p>
+							</div>
+						</div>
+					<?php else : ?>
+						<?php $this->render_stats($is_pro); ?>
+						<?php $this->render_filters($is_pro); ?>
+					<?php endif; ?>
 
 					<div class="wbtm-bkl-table-wrap">
 						<div class="wbtm-bkl-table-toolbar">
@@ -1197,11 +1787,218 @@
 
 					<?php $this->render_delete_modal(); ?>
 					<?php $this->render_status_modal(); ?>
+					<?php if ($is_pro && $is_admin) { $this->render_export_modal(); } ?>
 				</div>
 				<?php
 			}
 
-			private function render_stats($is_pro) {
+			/**
+			 * The single "Export" dialog behind the header button: pick a format, pick
+			 * what to export, optionally narrow it further. The JS turns those choices
+			 * into the same wbtm_bl_* query args the on-screen filter bar uses, so every
+			 * scope runs through build_query_args() — one query builder for the screen
+			 * and all three exports, rather than per-scope query code.
+			 */
+			private function render_export_modal() {
+				$pdf_available = class_exists('WBTM_Pro_Pdf') && WBTM_Pro_Pdf::is_mpdf_available();
+				$thermal_available = $pdf_available
+					&& class_exists('WBTM_Global_Function')
+					&& WBTM_Global_Function::get_settings('wbtm_pdf_settings', 'thermal_ticket_enable', 'yes') === 'yes';
+				// Say which of the two documents the PDF export will actually produce —
+				// "Merge Pdf Ticket" (PDF settings) decides whether an order's seats share
+				// one ticket, and the operator should know that before exporting a
+				// departure rather than after counting the pages.
+				$pdf_merged = $pdf_available
+					&& method_exists('WBTM_Pro_Pdf', 'merge_tickets_enabled')
+					&& WBTM_Pro_Pdf::merge_tickets_enabled();
+				$buses    = get_posts(array('post_type' => 'wbtm_bus', 'posts_per_page' => -1, 'orderby' => 'title', 'order' => 'ASC'));
+				$statuses = $this->get_status_options();
+				$today    = current_time('Y-m-d');
+				$formats  = array(
+					'csv' => array(
+						'icon'      => 'dashicons-media-spreadsheet',
+						'label'     => __('CSV', 'bus-ticket-booking-with-seat-reservation'),
+						'desc'      => __('Spreadsheet — every column, including passenger form fields.', 'bus-ticket-booking-with-seat-reservation'),
+						'available' => true,
+						'why'       => '',
+					),
+					'pdf' => array(
+						'icon'      => 'dashicons-media-document',
+						'label'     => __('PDF', 'bus-ticket-booking-with-seat-reservation'),
+						'desc'      => $pdf_merged
+							? __('Booking Confirmation tickets — seats of the same order share one ticket.', 'bus-ticket-booking-with-seat-reservation')
+							: __('Booking Confirmation tickets — one page per booking.', 'bus-ticket-booking-with-seat-reservation'),
+						'available' => $pdf_available,
+						'why'       => __('Needs the MagePeople PDF Support plugin.', 'bus-ticket-booking-with-seat-reservation'),
+					),
+					'manifest' => array(
+						'icon'      => 'dashicons-list-view',
+						'label'     => __('Passenger list', 'bus-ticket-booking-with-seat-reservation'),
+						'desc'      => $pdf_merged
+							? __('Landscape manifest — one line per order, seats booked together grouped.', 'bus-ticket-booking-with-seat-reservation')
+							: __('Landscape manifest — one line per passenger, with totals.', 'bus-ticket-booking-with-seat-reservation'),
+						'available' => $pdf_available && method_exists('WBTM_Pro_Pdf', 'manifest_html'),
+						'why'       => $pdf_available
+							? __('Update the Bus Ticket Booking PRO add-on to export the manifest.', 'bus-ticket-booking-with-seat-reservation')
+							: __('Needs the MagePeople PDF Support plugin.', 'bus-ticket-booking-with-seat-reservation'),
+					),
+					'thermal' => array(
+						'icon'      => 'dashicons-printer',
+						'label'     => __('Thermal tickets', 'bus-ticket-booking-with-seat-reservation'),
+						'desc'      => __('One POS receipt ticket per booking, on a 58/80mm roll.', 'bus-ticket-booking-with-seat-reservation'),
+						'available' => $thermal_available,
+						'why'       => $pdf_available
+							? __('Turn on Thermal (POS) Ticket in PDF settings.', 'bus-ticket-booking-with-seat-reservation')
+							: __('Needs the MagePeople PDF Support plugin.', 'bus-ticket-booking-with-seat-reservation'),
+					),
+				);
+				// Scope rows. 'view' mirrors today's behaviour (export exactly what the
+				// filter bar selected) and stays the default so the button keeps doing
+				// the least surprising thing.
+				$scopes = array(
+					'view' => array(
+						'icon'  => 'dashicons-visibility',
+						'label' => __('Current view', 'bus-ticket-booking-with-seat-reservation'),
+						'desc'  => __('Everything the filter bar is showing right now.', 'bus-ticket-booking-with-seat-reservation'),
+					),
+					'selected' => array(
+						'icon'  => 'dashicons-yes',
+						'label' => __('Selected bookings', 'bus-ticket-booking-with-seat-reservation'),
+						'desc'  => __('Only the rows you ticked in the list.', 'bus-ticket-booking-with-seat-reservation'),
+					),
+					'today' => array(
+						'icon'  => 'dashicons-calendar-alt',
+						'label' => __("Today's bookings", 'bus-ticket-booking-with-seat-reservation'),
+						'desc'  => __('Booked today — the day-end sales sheet.', 'bus-ticket-booking-with-seat-reservation'),
+					),
+					'departing_today' => array(
+						// dashicons has no bus glyph — dashicons-car is the closest that exists.
+						'icon'  => 'dashicons-car',
+						'label' => __('Departing today', 'bus-ticket-booking-with-seat-reservation'),
+						'desc'  => __("Travelling today — the driver's manifest.", 'bus-ticket-booking-with-seat-reservation'),
+					),
+					'range' => array(
+						'icon'  => 'dashicons-calendar',
+						'label' => __('Date range', 'bus-ticket-booking-with-seat-reservation'),
+						'desc'  => __('Pick the dates and whether they mean travel or booking.', 'bus-ticket-booking-with-seat-reservation'),
+					),
+					'all' => array(
+						'icon'  => 'dashicons-database',
+						'label' => __('All bookings', 'bus-ticket-booking-with-seat-reservation'),
+						'desc'  => __('The whole book, ignoring the filter bar.', 'bus-ticket-booking-with-seat-reservation'),
+					),
+				);
+				?>
+				<div id="wbtm-bkl-export-modal" class="wbtm-bkl-modal wbtm-bkl-modal-export" style="display:none;" data-today="<?php echo esc_attr($today); ?>">
+					<div class="wbtm-bkl-modal-card">
+						<div class="wbtm-bkl-modal-head">
+							<h2><span class="dashicons dashicons-download"></span><?php esc_html_e('Export Bookings', 'bus-ticket-booking-with-seat-reservation'); ?></h2>
+							<span class="wbtm-bkl-modal-close dashicons dashicons-no-alt" role="button" aria-label="<?php esc_attr_e('Close', 'bus-ticket-booking-with-seat-reservation'); ?>"></span>
+						</div>
+						<div class="wbtm-bkl-modal-body">
+
+							<div class="wbtm-bkl-export-section">
+								<h3 class="wbtm-bkl-export-legend"><?php esc_html_e('Format', 'bus-ticket-booking-with-seat-reservation'); ?></h3>
+								<div class="wbtm-bkl-export-formats">
+									<?php $first = true; foreach ($formats as $key => $fmt) : ?>
+										<label class="wbtm-bkl-export-format<?php echo $fmt['available'] ? '' : ' is-disabled'; ?>"
+											title="<?php echo esc_attr($fmt['available'] ? $fmt['desc'] : $fmt['why']); ?>">
+											<input type="radio" name="wbtm_bkl_export_format" value="<?php echo esc_attr($key); ?>"
+												<?php checked($first && $fmt['available']); ?> <?php disabled(!$fmt['available']); ?>>
+											<span class="dashicons <?php echo esc_attr($fmt['icon']); ?>"></span>
+											<span class="wbtm-bkl-export-format-text">
+												<strong><?php echo esc_html($fmt['label']); ?></strong>
+												<small><?php echo esc_html($fmt['available'] ? $fmt['desc'] : $fmt['why']); ?></small>
+											</span>
+										</label>
+									<?php $first = false; endforeach; ?>
+								</div>
+							</div>
+
+							<div class="wbtm-bkl-export-section">
+								<h3 class="wbtm-bkl-export-legend"><?php esc_html_e('What to export', 'bus-ticket-booking-with-seat-reservation'); ?></h3>
+								<div class="wbtm-bkl-export-scopes">
+									<?php foreach ($scopes as $key => $scope) : ?>
+										<label class="wbtm-bkl-export-scope" data-scope="<?php echo esc_attr($key); ?>">
+											<input type="radio" name="wbtm_bkl_export_scope" value="<?php echo esc_attr($key); ?>" <?php checked($key, 'view'); ?>>
+											<span class="dashicons <?php echo esc_attr($scope['icon']); ?>"></span>
+											<span class="wbtm-bkl-export-scope-text">
+												<strong>
+													<?php echo esc_html($scope['label']); ?>
+													<?php if ($key === 'selected') : ?>
+														<span class="wbtm-bkl-export-count" id="wbtm-bkl-export-selected-count">(0)</span>
+													<?php endif; ?>
+												</strong>
+												<small><?php echo esc_html($scope['desc']); ?></small>
+											</span>
+										</label>
+									<?php endforeach; ?>
+								</div>
+
+								<div class="wbtm-bkl-export-range" id="wbtm-bkl-export-range" hidden>
+									<div class="wbtm-bkl-export-field">
+										<label for="wbtm-bkl-export-basis"><?php esc_html_e('Dates refer to', 'bus-ticket-booking-with-seat-reservation'); ?></label>
+										<select id="wbtm-bkl-export-basis">
+											<option value="journey"><?php esc_html_e('Journey date (travel)', 'bus-ticket-booking-with-seat-reservation'); ?></option>
+											<option value="booked"><?php esc_html_e('Booked date (sale)', 'bus-ticket-booking-with-seat-reservation'); ?></option>
+										</select>
+									</div>
+									<div class="wbtm-bkl-export-field">
+										<label for="wbtm-bkl-export-from"><?php esc_html_e('From', 'bus-ticket-booking-with-seat-reservation'); ?></label>
+										<input type="date" id="wbtm-bkl-export-from" value="<?php echo esc_attr($today); ?>">
+									</div>
+									<div class="wbtm-bkl-export-field">
+										<label for="wbtm-bkl-export-to"><?php esc_html_e('To', 'bus-ticket-booking-with-seat-reservation'); ?></label>
+										<input type="date" id="wbtm-bkl-export-to" value="<?php echo esc_attr($today); ?>">
+									</div>
+								</div>
+							</div>
+
+							<div class="wbtm-bkl-export-section" id="wbtm-bkl-export-refine">
+								<h3 class="wbtm-bkl-export-legend"><?php esc_html_e('Narrow it down', 'bus-ticket-booking-with-seat-reservation'); ?> <small><?php esc_html_e('optional', 'bus-ticket-booking-with-seat-reservation'); ?></small></h3>
+								<div class="wbtm-bkl-export-refine-row">
+									<div class="wbtm-bkl-export-field">
+										<label for="wbtm-bkl-export-bus"><?php esc_html_e('Bus', 'bus-ticket-booking-with-seat-reservation'); ?></label>
+										<select id="wbtm-bkl-export-bus">
+											<option value=""><?php esc_html_e('All buses', 'bus-ticket-booking-with-seat-reservation'); ?></option>
+											<?php foreach ($buses as $bus) : ?>
+												<option value="<?php echo esc_attr($bus->ID); ?>"><?php echo esc_html(get_the_title($bus)); ?></option>
+											<?php endforeach; ?>
+										</select>
+									</div>
+									<div class="wbtm-bkl-export-field">
+										<label for="wbtm-bkl-export-status"><?php esc_html_e('Status', 'bus-ticket-booking-with-seat-reservation'); ?></label>
+										<select id="wbtm-bkl-export-status">
+											<option value=""><?php esc_html_e('All statuses', 'bus-ticket-booking-with-seat-reservation'); ?></option>
+											<?php foreach ($statuses as $key => $label) : ?>
+												<option value="<?php echo esc_attr($key); ?>"><?php echo esc_html($label); ?></option>
+											<?php endforeach; ?>
+										</select>
+									</div>
+								</div>
+								<p class="wbtm-bkl-export-note" id="wbtm-bkl-export-refine-note" hidden>
+									<span class="dashicons dashicons-info-outline"></span>
+									<?php esc_html_e('The filter bar and your row selection already decide the rows, so these two are ignored for this scope.', 'bus-ticket-booking-with-seat-reservation'); ?>
+								</p>
+							</div>
+
+							<div class="wbtm-bkl-modal-actions">
+								<button type="button" class="wbtm-bkl-btn wbtm-bkl-btn-outline wbtm-bkl-modal-close"><?php esc_html_e('Cancel', 'bus-ticket-booking-with-seat-reservation'); ?></button>
+								<button type="button" id="wbtm-bkl-export-run" class="wbtm-bkl-btn wbtm-bkl-btn-primary"><span class="dashicons dashicons-download"></span><?php esc_html_e('Export', 'bus-ticket-booking-with-seat-reservation'); ?></button>
+							</div>
+						</div>
+					</div>
+				</div>
+				<?php
+			}
+
+			/**
+			 * @param bool $is_pro   Whether Pro is active (unlocks the real figures).
+			 * @param bool $own_lock Render this section's own PRO overlay. False when the
+			 *                       caller has already wrapped several sections in one
+			 *                       shared lock, so only a single badge is shown.
+			 */
+			private function render_stats($is_pro, $own_lock = true) {
 				$stats = $this->get_stats();
 				$cards = array(
 					array('dashicons-cart', $is_pro ? number_format_i18n($stats['total_bookings']) : '&bull;&bull;&bull;', esc_html__('Total Bookings', 'bus-ticket-booking-with-seat-reservation')),
@@ -1219,7 +2016,7 @@
 					$cards[] = array('dashicons-clock', $is_pro ? WBTM_Global_Function::format_price($stats['total_outstanding']) : '&bull;&bull;&bull;', esc_html__('Outstanding Balance', 'bus-ticket-booking-with-seat-reservation'));
 				}
 				?>
-				<div class="wbtm-bkl-locked<?php echo $is_pro ? '' : ' is-locked'; ?>">
+				<div class="wbtm-bkl-locked<?php echo ($is_pro || !$own_lock) ? '' : ' is-locked'; ?>">
 					<?php
 						// The cards describe the filtered set, so say so when a filter is
 						// active — otherwise a bus-wise total reads like a site-wide one.
@@ -1246,7 +2043,7 @@
 							</div>
 						<?php endforeach; ?>
 					</div>
-					<?php if (!$is_pro) : ?>
+					<?php if (!$is_pro && $own_lock) : ?>
 						<div class="wbtm-bkl-lock-overlay">
 							<?php echo wp_kses_post($this->pro_badge_html()); ?>
 							<p><?php esc_html_e('Booking analytics & revenue insights are a PRO feature.', 'bus-ticket-booking-with-seat-reservation'); ?></p>
@@ -1273,15 +2070,23 @@
 				));
 			}
 
-			private function render_filters($is_pro) {
+			/**
+			 * @param bool $is_pro   Whether Pro is active (unlocks search/filtering).
+			 * @param bool $own_lock Render this section's own PRO overlay — see render_stats().
+			 */
+			private function render_filters($is_pro, $own_lock = true) {
 				$f = $this->get_filter_values();
 				$statuses = $this->get_status_options();
 				$buses    = $is_pro ? get_posts(array('post_type' => 'wbtm_bus', 'posts_per_page' => -1, 'orderby' => 'title', 'order' => 'ASC')) : array();
 				$payments = $is_pro ? $this->get_distinct_meta_values('wbtm_billing_type') : array();
 				$tickets  = $is_pro ? $this->get_distinct_meta_values('wbtm_ticket') : array();
-				// Sort/per-page always have defaults, so they don't count as an "active filter".
+				// The panel starts collapsed and only auto-opens when a filter is actually
+				// narrowing the list, so the reason for a short list is never hidden.
+				// Excluded from that test: sort/per_page always have defaults, and 'ids' is
+				// export-only (the filter bar never sets it) — and being an array it would
+				// have passed the scalar test below even when empty, wedging the panel open.
 				$active_probe = $f;
-				unset($active_probe['sort'], $active_probe['per_page']);
+				unset($active_probe['sort'], $active_probe['per_page'], $active_probe['ids']);
 				$has_active_filter = $is_pro && count(array_filter($active_probe, function ($v) { return $v !== '' && $v !== 0; })) > 0;
 				$sort_options = array(
 					'newest'       => __('Newest first', 'bus-ticket-booking-with-seat-reservation'),
@@ -1299,7 +2104,7 @@
 						<span class="dashicons dashicons-arrow-down-alt2 wbtm-bkl-filters-arrow"></span>
 					</button>
 					<div class="wbtm-bkl-filters-body<?php echo $has_active_filter ? ' is-open' : ''; ?>">
-						<div class="wbtm-bkl-locked wbtm-bkl-locked-filters<?php echo $is_pro ? '' : ' is-locked'; ?>">
+						<div class="wbtm-bkl-locked wbtm-bkl-locked-filters<?php echo ($is_pro || !$own_lock) ? '' : ' is-locked'; ?>">
 							<form method="get" class="wbtm-bkl-filters" <?php echo $is_pro ? '' : 'aria-hidden="true"'; ?>>
 								<input type="hidden" name="post_type" value="wbtm_bus">
 								<input type="hidden" name="page" value="<?php echo esc_attr(self::PAGE_SLUG); ?>">
@@ -1404,10 +2209,10 @@
 									<?php endif; ?>
 								</div>
 							</form>
-							<?php if (!$is_pro) : ?>
+							<?php if (!$is_pro && $own_lock) : ?>
 								<div class="wbtm-bkl-lock-overlay">
 									<?php echo wp_kses_post($this->pro_badge_html()); ?>
-									<p><?php esc_html_e('Search, filtering & CSV export are available in PRO.', 'bus-ticket-booking-with-seat-reservation'); ?></p>
+									<p><?php esc_html_e('Search, filtering & the exports are available in PRO.', 'bus-ticket-booking-with-seat-reservation'); ?></p>
 								</div>
 							<?php endif; ?>
 						</div>
@@ -1449,21 +2254,21 @@
 			}
 
 			/**
-			 * Sum of a booking's extra services (wbtm_extra_services is a per-seat
-			 * array of {name, price, qty}). These are billed on top of the seat fare
-			 * but were previously ignored by the list Total, stats, and CSV/PDF
-			 * exports — only the detail view counted them.
+			 * Extra-service money that belongs to ONE booking record.
+			 *
+			 * wbtm_extra_services is copied onto every seat of the line it was bought
+			 * with, so a per-booking service (one $1,800 private van for the whole
+			 * booking) appears identically on all of that booking's seats. Adding it up
+			 * once per seat overstated the row Total, the CSV and the revenue cards by
+			 * (seats − 1) × the charge, and made the list disagree with the E-Voucher
+			 * PDF, which has always printed each seat's share.
+			 *
+			 * WBTM_Functions::booking_extra_services_total() is that same allocation —
+			 * per-passenger services in full, per-booking services split across the
+			 * seats they cover — so list and voucher now reconcile by construction.
 			 */
 			private function extra_services_total($id) {
-				$svcs = get_post_meta($id, 'wbtm_extra_services', true);
-				if (!is_array($svcs)) {
-					return 0.0;
-				}
-				$sum = 0.0;
-				foreach ($svcs as $svc) {
-					$sum += (float) ($svc['price'] ?? 0) * (int) ($svc['qty'] ?? 1);
-				}
-				return $sum;
+				return WBTM_Functions::booking_extra_services_total($id);
 			}
 
 			/**
@@ -1749,6 +2554,24 @@
 									</span>
 								<?php endif; ?>
 
+								<?php
+									// Resend the confirmation email. WooCommerce bookings use the PRO
+									// e-voucher mailer; Standalone / Custom Payment (Offline) bookings
+									// use the standalone mailer's force-resend. Show for whichever path
+									// this booking supports.
+									$wbtm_src = $this->booking_source($id);
+									$wbtm_can_resend = $is_admin && (
+										($is_pro && $wc_active && $order_id && 'woocommerce' === $wbtm_src) ||
+										('standalone' === $wbtm_src && class_exists('WBTM_Standalone_Mail') && method_exists('WBTM_Standalone_Mail', 'force_resend'))
+									);
+									if ($wbtm_can_resend) :
+								?>
+									<div class="wbtm-bkl-dropdown-divider" role="separator"></div>
+									<button type="button" class="wbtm-bkl-dropdown-item wbtm-bkl-resend-btn" data-id="<?php echo esc_attr($id); ?>" data-ref="<?php echo esc_attr($reference); ?>" data-email="<?php echo esc_attr(get_post_meta($id, 'wbtm_user_email', true)); ?>">
+										<span class="dashicons dashicons-email-alt"></span><?php esc_html_e('Resend E-Voucher', 'bus-ticket-booking-with-seat-reservation'); ?>
+									</button>
+								<?php endif; ?>
+
 								<?php if ($is_admin) : ?>
 									<div class="wbtm-bkl-dropdown-divider" role="separator"></div>
 									<button type="button" class="wbtm-bkl-dropdown-item wbtm-bkl-del-btn" data-id="<?php echo esc_attr($id); ?>" data-ref="<?php echo esc_attr($reference); ?>">
@@ -1905,9 +2728,14 @@
 				$reference  = '#' . ($order_id ? $order_id : $id);
 				$account    = $user_id ? get_userdata($user_id) : false;
 
+				// Extra services are allocated to this seat exactly as the E-Voucher PDF
+				// allocates them: per-passenger lines in full, per-booking lines split
+				// across the seats one charge covers. $extra_services stays untouched for
+				// any other reader; the breakdown below renders $extra_service_lines.
+				$extra_service_lines = WBTM_Functions::booking_extra_service_lines($id);
 				$services_total = 0;
-				foreach ($extra_services as $svc) {
-					$services_total += (float) ($svc['price'] ?? 0) * (int) ($svc['qty'] ?? 1);
+				foreach ($extra_service_lines as $svc_line) {
+					$services_total += $svc_line['amount'];
 				}
 				// For a full-bus booking, wbtm_bus_fare already holds the FINAL (discounted)
 				// price. The fare-breakdown below lists the pre-discount base fare plus a
@@ -2010,8 +2838,14 @@
 													$value = is_array($field) ? ($field['value'] ?? '') : $field;
 													$value = is_array($value) ? implode(', ', $value) : $value;
 													if ($value === '') continue;
+													// Each answer carries the form label it was collected under; fall
+													// back to the field id only when that label is missing.
+													$field_label = (is_array($field) && !empty($field['name'])) ? $field['name'] : '';
+													if ($field_label === '') {
+														$field_label = is_string($field_key) ? $this->humanize_field_id($field_key) : __('Field', 'bus-ticket-booking-with-seat-reservation');
+													}
 												?>
-													<dt><?php echo esc_html(is_string($field_key) ? ucwords(str_replace('_', ' ', $field_key)) : esc_html__('Field', 'bus-ticket-booking-with-seat-reservation')); ?></dt>
+													<dt><?php echo esc_html($field_label); ?></dt>
 													<dd><?php echo esc_html($value); ?></dd>
 												<?php endforeach; ?>
 											</dl>
@@ -2040,11 +2874,20 @@
 													<td>&minus;<?php echo wp_kses_post(WBTM_Global_Function::format_price($full_bus_discount)); ?></td>
 												</tr>
 											<?php endif; ?>
-											<?php foreach ($extra_services as $svc) : ?>
+											<?php foreach ($extra_service_lines as $svc_line) : ?>
 												<tr class="wbtm-bkl-addon-row">
-													<td><span class="dashicons dashicons-plus-alt2"></span> <?php echo esc_html($svc['name'] ?? ''); ?></td>
-													<td><?php echo esc_html($svc['qty'] ?? 1); ?></td>
-													<td><?php echo wp_kses_post(WBTM_Global_Function::format_price(($svc['price'] ?? 0) * ($svc['qty'] ?? 1))); ?></td>
+													<td>
+														<span class="dashicons dashicons-plus-alt2"></span> <?php echo esc_html($svc_line['name']); ?>
+														<?php if ($svc_line['is_share']) : ?>
+															<small class="wbtm-bkl-share-note" title="<?php echo esc_attr(sprintf(
+																/* translators: %s: formatted whole charge shared by the booking's seats. */
+																esc_html__('Charged once per booking (%s) and split across its seats.', 'bus-ticket-booking-with-seat-reservation'),
+																wp_strip_all_tags(WBTM_Global_Function::format_price($svc_line['line_total']))
+															)); ?>">(<?php esc_html_e('per-booking share', 'bus-ticket-booking-with-seat-reservation'); ?>)</small>
+														<?php endif; ?>
+													</td>
+													<td><?php echo esc_html($svc_line['qty']); ?></td>
+													<td><?php echo wp_kses_post(WBTM_Global_Function::format_price($svc_line['amount'])); ?></td>
 												</tr>
 											<?php endforeach; ?>
 											<tr class="wbtm-bkl-total-row">

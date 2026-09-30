@@ -43,11 +43,16 @@ if ( ! defined( 'ABSPATH' ) ) { die; }
 					[],
 					file_exists( $wbtm_gs_css ) ? filemtime( $wbtm_gs_css ) : WBTM_VERSION
 				);
+				// Versioned by filemtime() like the stylesheet above, NOT by the static
+				// WBTM_VERSION: that constant only changes on release, so every edit to
+				// this file kept being served from the browser cache — a fix to the save
+				// handler simply never reached the admin until they cleared it by hand.
+				$wbtm_gs_js = WBTM_PLUGIN_DIR . '/assets/admin/js/wbtm-global-settings.js';
 				wp_enqueue_script(
 					'wbtm-global-settings-js',
 					WBTM_PLUGIN_URL . '/assets/admin/js/wbtm-global-settings.js',
 					['jquery'],
-					WBTM_VERSION,
+					file_exists( $wbtm_gs_js ) ? filemtime( $wbtm_gs_js ) : WBTM_VERSION,
 					true
 				);
 				wp_enqueue_style('wp-color-picker');
@@ -315,21 +320,15 @@ if ( ! defined( 'ABSPATH' ) ) { die; }
 											<div class="bm-gs__info-note">
 												<p><?php esc_html_e('Some plugins are free and require no license. Additional addons require a valid license key entered below to unlock their features.', 'bus-ticket-booking-with-seat-reservation'); ?></p>
 											</div>
-											<div class="bm-gs__table-wrap">
-												<table class="bm-gs__lic-table">
-													<thead><tr>
-														<th colspan="4"><?php esc_html_e('Plugin', 'bus-ticket-booking-with-seat-reservation'); ?></th>
-														<th><?php esc_html_e('Type', 'bus-ticket-booking-with-seat-reservation'); ?></th>
-														<th><?php esc_html_e('Order No', 'bus-ticket-booking-with-seat-reservation'); ?></th>
-														<th colspan="2"><?php esc_html_e('Expires', 'bus-ticket-booking-with-seat-reservation'); ?></th>
-														<th colspan="3"><?php esc_html_e('License Key', 'bus-ticket-booking-with-seat-reservation'); ?></th>
-														<th><?php esc_html_e('Status', 'bus-ticket-booking-with-seat-reservation'); ?></th>
-														<th colspan="2"><?php esc_html_e('Action', 'bus-ticket-booking-with-seat-reservation'); ?></th>
-													</tr></thead>
-													<tbody>
-														<?php do_action('wbtm_license_page_plugin_list'); ?>
-													</tbody>
-												</table>
+											<?php
+												// The .mp_basic_license_area class is part of the contract with every
+												// addon's license JS: it does closest('.mp_basic_license_area') to find
+												// its key input and to know what to replace with the AJAX response.
+												// Without it closest() returns nothing, the key reads as undefined and
+												// activation aborts with "Please enter your valid licence key."
+											?>
+											<div class="bm-gs__table-wrap mp_basic_license_area">
+												<?php $this->licence_area(); ?>
 											</div>
 										</div>
 									<?php elseif (isset($sections[$section_id]) && isset($fields[$section_id])): ?>
@@ -889,7 +888,6 @@ if ( ! defined( 'ABSPATH' ) ) { die; }
 					case 'select':
 					case 'pages':
 					case 'wbtm_select2':
-					case 'wbtm_select2_role':
 						$field_options = isset($field['options']) ? $field['options'] : [];
 						if ($type === 'pages') {
 							$field_options = [];
@@ -902,6 +900,23 @@ if ( ! defined( 'ABSPATH' ) ) { die; }
 						foreach ($field_options as $opt_key => $opt_label) {
 							$selected = ((string) $opt_key === (string) $value) ? ' selected' : '';
 							echo '<option value="' . esc_attr($opt_key) . '"' . $selected . '>' . esc_html($opt_label) . '</option>';
+						}
+						echo '</select>';
+						break;
+
+					case 'wbtm_select2_role':
+						// Role pickers ignore $field['options'] and list every registered
+						// role (mirrors WBTM_Setting_API::callback_wbtm_select2_role). The
+						// saved value is an array of role slugs, so this must be a
+						// multi-select posting name[] — the previous single empty select
+						// (driven by the always-empty 'options') made it impossible to
+						// assign any role at all.
+						global $wp_roles;
+						$selected_roles = is_array($value) ? $value : array_filter(array_map('trim', explode(',', (string) $value)));
+						echo '<select class="bm-gs__select wbtm_select2 ' . esc_attr($class) . '" name="' . $id_attr . '[]" multiple>';
+						foreach ($wp_roles->roles as $role_key => $role) {
+							$selected = in_array($role_key, $selected_roles, true) ? ' selected' : '';
+							echo '<option value="' . esc_attr($role_key) . '"' . $selected . '>' . esc_html($role['name']) . '</option>';
 						}
 						echo '</select>';
 						break;
@@ -1776,15 +1791,19 @@ if ( ! defined( 'ABSPATH' ) ) { die; }
 				<?php
 			}
 
+			// Single source of truth for the licence table. Rendered on page load inside
+			// .mp_basic_license_area, and again as the AJAX response body when an addon
+			// activates/deactivates a key (the addon JS replaces that container with this
+			// output), so both paths must produce identical markup.
 			public function licence_area() {
 				?>
-                <table>
+                <table class="bm-gs__lic-table">
                     <thead>
                     <tr>
-                        <th colspan="4"><?php esc_html_e( 'Plugin Name', 'bus-ticket-booking-with-seat-reservation' ); ?></th>
+                        <th colspan="4"><?php esc_html_e( 'Plugin', 'bus-ticket-booking-with-seat-reservation' ); ?></th>
                         <th><?php esc_html_e( 'Type', 'bus-ticket-booking-with-seat-reservation' ); ?></th>
                         <th><?php esc_html_e( 'Order No', 'bus-ticket-booking-with-seat-reservation' ); ?></th>
-                        <th colspan="2"><?php esc_html_e( 'Expire on', 'bus-ticket-booking-with-seat-reservation' ); ?></th>
+                        <th colspan="2"><?php esc_html_e( 'Expires', 'bus-ticket-booking-with-seat-reservation' ); ?></th>
                         <th colspan="3"><?php esc_html_e( 'License Key', 'bus-ticket-booking-with-seat-reservation' ); ?></th>
                         <th><?php esc_html_e( 'Status', 'bus-ticket-booking-with-seat-reservation' ); ?></th>
                         <th colspan="2"><?php esc_html_e( 'Action', 'bus-ticket-booking-with-seat-reservation' ); ?></th>

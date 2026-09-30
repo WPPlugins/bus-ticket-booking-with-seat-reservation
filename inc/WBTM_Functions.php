@@ -31,30 +31,30 @@ if ( ! defined( 'ABSPATH' ) ) { die; }
 					&& is_plugin_active( 'addon-bus--ticket-booking-with-seat-pro/wbtm-pro.php' )
 					&& file_exists( WP_PLUGIN_DIR . '/addon-bus--ticket-booking-with-seat-pro/wbtm-pro.php' );
 			}
-			//*********** Booking mode (WooCommerce vs. future standalone Custom Payment) ***********//
+			//*********** Booking mode (WooCommerce vs. standalone Custom Payment) ***********//
 
 			/** Option + key the explicit Booking Mode choice is stored under. */
 			const MODE_OPTION = 'wbtm_payment_settings';
 			const MODE_KEY    = 'wbtm_booking_mode';
 
 			/**
-			 * Which booking systems can actually process a booking right now. When only
-			 * one side is available there is nothing to choose — the mode is simply
-			 * whichever one can run (see booking_mode()). Mirrors the same concept in
-			 * the sibling rental plugin's RBFW_Function::mode_availability().
+			 * Which booking engines are installed and can be configured. The standalone
+			 * engine is part of the free plugin because Offline Payment is free; gateway
+			 * enablement is checked separately by has_enabled_custom_payment(). PayPal
+			 * and Stripe remain Pro-only.
 			 *
 			 * @return string 'both' | 'woocommerce_only' | 'custom_only' | 'none'
 			 */
 			public static function mode_availability(): string {
-				$woo = self::is_wc_active();
-				$pro = self::is_pro_active();
-				if ( $woo && $pro ) {
+				$woo    = self::is_wc_active();
+				$custom = true;
+				if ( $woo && $custom ) {
 					return 'both';
 				}
 				if ( $woo ) {
 					return 'woocommerce_only';
 				}
-				if ( $pro ) {
+				if ( $custom ) {
 					return 'custom_only';
 				}
 				return 'none';
@@ -100,8 +100,11 @@ if ( ! defined( 'ABSPATH' ) ) { die; }
 			 * Active booking mode: 'woocommerce' | 'standalone'.
 			 *
 			 * Auto-resolves when only one system can run, so the two payment systems can
-			 * never both think they own the same booking; falls back to the admin's
-			 * stored choice (default WooCommerce) only when both are available.
+			 * never both think they own the same booking. When WooCommerce is activated
+			 * after a free Offline/Custom Payment setup, older settings may not contain
+			 * an explicit mode because Standalone was previously the only available
+			 * engine. In that one ambiguous state, preserve the configured Custom flow;
+			 * otherwise WooCommerce remains the default.
 			 */
 			public static function booking_mode(): string {
 				switch ( self::mode_availability() ) {
@@ -112,7 +115,11 @@ if ( ! defined( 'ABSPATH' ) ) { die; }
 						return 'standalone';
 					case 'both':
 					default:
-						return 'standalone' === self::stored_booking_mode() ? 'standalone' : 'woocommerce';
+						$stored_mode = self::stored_booking_mode();
+						if ( '' !== $stored_mode ) {
+							return $stored_mode;
+						}
+						return self::has_enabled_custom_payment() ? 'standalone' : 'woocommerce';
 				}
 			}
 
@@ -151,14 +158,17 @@ if ( ! defined( 'ABSPATH' ) ) { die; }
 			}
 
 			/**
-			 * Whether the Pro plugin has at least one custom payment method enabled.
+			 * Whether at least one custom payment method is enabled.
 			 *
-			 * The free plugin never references Pro classes directly: when Pro is active
-			 * it exposes its enabled gateways/offline method via the
-			 * `wbtm_pro_enabled_payment_methods` filter. Without Pro the filter is never
-			 * added, so this is false — there is no standalone checkout to take payment.
+			 * Offline Payment is provided by the free plugin. When Pro is active it
+			 * exposes its enabled PayPal, Stripe, and Offline gateways through the
+			 * `wbtm_pro_enabled_payment_methods` filter.
 			 */
 			public static function has_enabled_custom_payment(): bool {
+				// Offline is a FREE standalone gateway — it alone makes custom payment usable.
+				if ( self::offline_payment_enabled() ) {
+					return true;
+				}
 				if ( ! self::is_pro_active() ) {
 					return false;
 				}
@@ -167,13 +177,23 @@ if ( ! defined( 'ABSPATH' ) ) { die; }
 			}
 
 			/**
+			 * Whether the FREE Offline custom-payment method is enabled. Offline is the
+			 * one standalone gateway that works without Pro (PayPal & Stripe remain Pro).
+			 * Reads the same wbtm_payment_settings option the Payments screen writes.
+			 */
+			public static function offline_payment_enabled(): bool {
+				$opts = get_option( self::MODE_OPTION, array() );
+				return is_array( $opts ) && isset( $opts['wbtm_offline_enable'] ) && 'on' === $opts['wbtm_offline_enable'];
+			}
+
+			/**
 			 * Whether the free plugin can actually complete a booking in this request.
 			 *
 			 * A working checkout path must exist for the *current* mode, not merely a
 			 * plugin being active:
 			 *  - WooCommerce mode: WooCommerce owns checkout, so it is always available.
-			 *  - Standalone mode: at least one Pro custom payment method (PayPal / Stripe
-			 *    / Offline) must be enabled.
+			 *  - Standalone mode: free Offline Payment or a Pro PayPal/Stripe gateway
+			 *    must be enabled.
 			 */
 			public static function is_booking_available(): bool {
 				if ( self::use_wc() ) {
@@ -1085,7 +1105,6 @@ if ( ! defined( 'ABSPATH' ) ) { die; }
 					$ignore_types     = self::is_same_bus_return_enabled( $post_id );
 					$route_date_infos = WBTM_Functions::get_route_all_date_info( $post_id, $all_dates, $resolved_leg );
 					if ( sizeof( $route_date_infos ) > 0 ) {
-						$now_full = current_time( 'Y-m-d H:i' );
 						foreach ( $route_date_infos as $route_info ) {
 							$bp_date = '';
 							if ( sizeof( $route_info ) > 0 ) {
@@ -1095,9 +1114,9 @@ if ( ! defined( 'ABSPATH' ) ) { die; }
 									}
 									if ( $bp_date && strtolower( (string) $end_route ) === strtolower( (string) $info['place'] ) && ( $ignore_types || $info['type'] == 'dp' || $info['type'] == 'both' ) ) {
 										// Ticket-sale deadline = operational buffer AND the optional
-										// admin "Ticket Sale Cut-off" (whichever closes sales first).
-										$slice_time = self::ticket_sale_deadline( $bp_date );
-										if ( strtotime( $now_full ) < strtotime( $slice_time ) ) {
+										// admin "Ticket Sale Cut-off" (whichever closes sales first),
+										// evaluated in the WordPress timezone.
+										if ( self::is_ticket_sale_open( $bp_date ) ) {
 											$seat_type  = WBTM_Global_Function::get_post_info( $post_id, 'wbtm_seat_type_conf' );
 											if ( $seat_type == 'wbtm_seat_plan' && class_exists( 'WBTM_Seat_Configuration' ) ) {
 												$total_seat = WBTM_Seat_Configuration::count_actual_seats( $post_id );
@@ -1399,11 +1418,12 @@ if ( ! defined( 'ABSPATH' ) ) { die; }
 					$now           = current_time( 'Y-m-d' );
 					$year          = current_time( 'Y' );
 			
-					// Off days / off dates apply in BOTH modes, so a bus never runs on a day or
-					// date the operator marked off. Previously the "operate on specific dates"
-					// mode ignored these, so off days/dates leaked into search and the calendar.
+					// Off dates and off ranges apply in BOTH modes, so a bus never runs on a
+					// date the operator explicitly marked off. Previously the "operate on
+					// specific dates" mode ignored these, so off dates leaked into search
+					// and the calendar.
 					list( $off_dates, $off_day_array ) = self::get_off_dates_and_days( $post_id, $year, $now );
-			
+
 					if ( $show_on_dates == 'yes' ) {
 						$on_dates = WBTM_Global_Function::get_post_info( $post_id, 'wbtm_particular_dates', array() );
 						if ( ! empty( $on_dates ) ) {
@@ -1417,8 +1437,17 @@ if ( ! defined( 'ABSPATH' ) ) { die; }
 									$date_item = gmdate( 'Y-m-d', strtotime( ($year + 1) . '-' . $on_date ) );
 								}
 								if ( strtotime( $date_item ) >= strtotime( $now ) ) {
-									$day = strtolower( gmdate( 'l', strtotime( $date_item ) ) );
-									if ( ! in_array( $date_item, $off_dates ) && ! in_array( $day, $off_day_array ) ) {
+									// Only an explicit off DATE may veto a hand-picked date. The weekday
+									// off-day list ($off_day_array) is deliberately NOT applied here:
+									// naming an exact date is a more specific instruction than a
+									// recurring weekday rule, and the two are contradictory by nature.
+									//
+									// Holiday buses are the real-world case — they are configured with
+									// every normal weekday marked off so they stay out of the regular
+									// timetable, and then given the public holidays as specific dates.
+									// Applying the weekday rule here silently dropped every holiday
+									// that did not happen to fall on the bus's one open weekday.
+									if ( ! in_array( $date_item, $off_dates ) ) {
 										$all_dates[] = $date_item;
 									}
 								}
@@ -1429,17 +1458,54 @@ if ( ! defined( 'ABSPATH' ) ) { die; }
 						$sale_end_date = WBTM_Global_Function::get_post_info( $post_id, 'wbtm_repeated_end_date' ) ?: WBTM_Global_Function::get_settings( 'wbtm_general_settings', 'ticket_sale_close_date' );
 						$sale_end_date = $sale_end_date ? gmdate( 'Y-m-d', strtotime( $sale_end_date ) ) : '';
 						$active_days   = WBTM_Global_Function::get_post_info( $post_id, 'wbtm_active_days' ) ?: WBTM_Global_Function::get_settings( 'wbtm_general_settings', 'ticket_sale_max_date', 30 );
+						// How far ahead the calendar opens, in days. Both the per-bus "Advanced day
+						// for booking" and the global "Maximum advanced day Sale" it falls back to are
+						// free-text/number fields an operator can legitimately leave blank -- the
+						// global field's own help text even says to. get_settings() deliberately
+						// returns a saved empty string as-is, so a blank global made $active_days ''
+						// and 'Y-m-d + day' is not a date strtotime() understands: it returned false,
+						// $end_date collapsed to 1970-01-01, and the window below produced nothing --
+						// every repeated-date bus on the site lost every date and every datepicker
+						// rendered empty with no way for the operator to see why. Fall back to the
+						// field's own registered default instead of building an invalid date.
+						$active_days   = is_numeric( $active_days ) ? max( 0, (int) $active_days ) : 30;
 						$start_date    = WBTM_Global_Function::get_post_info( $post_id, 'wbtm_repeated_start_date', $now );
-						if ( strtotime( $now ) >= strtotime( $start_date ) ) {
+						$repeat        = max( 1, (int) WBTM_Global_Function::get_post_info( $post_id, 'wbtm_repeated_after', 1 ) );
+						// The start date is the recurrence ANCHOR - date_separate_period() steps
+						// 'every N days' from it - so it also fixes which weekday the series lands on.
+						// Snapping a past start date to today therefore re-phased the whole series onto
+						// today's weekday: a bus set to run every Wednesday began generating Thursdays,
+						// the off-day filter rejected every one of them, and the datepicker went blank
+						// until the operator manually pushed the start date forward again. Rolling
+						// forward in whole repeat-cycles keeps the original phase and does automatically
+						// what that manual edit was doing by hand.
+						//
+						// Both timestamps are pinned to UTC midnight so the day arithmetic below stays
+						// exact: the surrounding code renders with gmdate(), and parsing a bare Y-m-d in
+						// a non-UTC default timezone would land the result a day early.
+						$start_timestamp = $start_date ? strtotime( $start_date . ' UTC' ) : false;
+						$now_timestamp   = strtotime( $now . ' UTC' );
+						if ( ! $start_timestamp ) {
 							$start_date = $now;
+						} elseif ( $now_timestamp > $start_timestamp ) {
+							$elapsed_days = (int) floor( ( $now_timestamp - $start_timestamp ) / DAY_IN_SECONDS );
+							$cycles       = (int) ceil( $elapsed_days / $repeat );
+							$start_date   = gmdate( 'Y-m-d', $start_timestamp + ( $cycles * $repeat * DAY_IN_SECONDS ) );
 						}
 						$end_date = gmdate( 'Y-m-d', strtotime( $start_date . ' +' . $active_days . ' day' ) );
 						if ( $sale_end_date && strtotime( $sale_end_date ) < strtotime( $end_date ) ) {
 							$end_date = $sale_end_date;
 						}
-						if ( strtotime( $start_date ) < strtotime( $end_date ) ) {
-							$repeat = WBTM_Global_Function::get_post_info( $post_id, 'wbtm_repeated_after', 1 );
-							$dates  = WBTM_Global_Function::date_separate_period( $start_date, $end_date, $repeat );
+						// Inclusive on both ends: date_separate_period() already adds a day to
+						// $end_date internally, so a one-day window is a real window, not an empty
+						// one. With a strict '<' the whole series was discarded whenever the window
+						// closed on its own start day -- an advance window of 0, a bus whose repeated
+						// end date equals its start date, or a "Ticket sale off after date" of today
+						// -- so a bus that should still have been selling for that one day showed an
+						// empty calendar instead. A sale end date that has genuinely passed is still
+						// earlier than the start and still yields nothing, as it should.
+						if ( strtotime( $start_date ) <= strtotime( $end_date ) ) {
+							$dates = WBTM_Global_Function::date_separate_period( $start_date, $end_date, $repeat );
 							foreach ( $dates as $date ) {
 								$date = $date->format( 'Y-m-d' );
 								if ( strtotime( $date ) >= strtotime( $now ) ) {
@@ -1463,53 +1529,135 @@ if ( ! defined( 'ABSPATH' ) ) { die; }
 				return $date;
 			}
 			/**
-			 * Latest moment a ticket for a given departure may be sold.
+			 * The WordPress site timezone, honouring the Settings -> General timezone
+			 * (either a named zone or a raw UTC offset). Every ticket-sale calculation
+			 * is done in this zone so departure times, cut-offs and "now" all line up
+			 * with what the operator sees in the dashboard.
 			 *
-			 * Combines the existing operational buffer (slice_buffer_time) with the
-			 * optional, admin-configurable "Ticket Sale Cut-off" (General Settings ->
-			 * Booking behavior). The cut-off lets operators stop sales a set time before
-			 * each departure so they have time to plan routes — either a fixed number of
-			 * hours before departure, or a specific clock time on a day before departure
-			 * ("10 PM the night before"). Whichever comes first (buffer or cut-off) wins.
-			 * When the cut-off is disabled this returns exactly the buffer-adjusted
-			 * departure, so existing behaviour is unchanged.
-			 *
-			 * @param string $bp_date Departure/boarding datetime (Y-m-d H:i or parseable).
-			 * @return string Deadline as 'Y-m-d H:i', or '' when the departure is unparseable.
+			 * @return DateTimeZone
 			 */
-			public static function ticket_sale_deadline( $bp_date ) {
-				$departure_ts = strtotime( (string) $bp_date );
-				if ( ! $departure_ts ) {
-					return '';
+			public static function wbtm_timezone() {
+				if ( function_exists( 'wp_timezone' ) ) {
+					return wp_timezone();
 				}
-				$deadline_ts = strtotime( self::slice_buffer_time( $bp_date ) );
-				$cutoff_ts   = self::ticket_sale_cutoff_ts( $departure_ts );
-				if ( $cutoff_ts !== null && $cutoff_ts < $deadline_ts ) {
-					$deadline_ts = $cutoff_ts;
+				$tz = get_option( 'timezone_string' );
+				if ( $tz ) {
+					try {
+						return new DateTimeZone( $tz );
+					} catch ( \Exception $e ) {
+						// fall through to the offset
+					}
 				}
-				return gmdate( 'Y-m-d H:i', $deadline_ts );
+				$offset  = (float) get_option( 'gmt_offset', 0 );
+				$hours   = (int) $offset;
+				$minutes = (int) round( abs( $offset - $hours ) * 60 );
+				return new DateTimeZone( sprintf( '%+03d:%02d', $hours, $minutes ) );
 			}
 			/**
-			 * Whether ticket sales for a given departure are still open right now.
+			 * "Now" as a timezone-aware moment in the WordPress timezone.
+			 *
+			 * @return DateTimeImmutable
+			 */
+			private static function wbtm_now() {
+				if ( function_exists( 'current_datetime' ) ) {
+					return current_datetime();
+				}
+				try {
+					return new DateTimeImmutable( 'now', self::wbtm_timezone() );
+				} catch ( \Exception $e ) {
+					return new DateTimeImmutable();
+				}
+			}
+			/**
+			 * Read a stored departure/boarding time (a wall-clock string as the
+			 * operator entered it) as a timezone-aware moment in the WordPress
+			 * timezone — so "10:00" means 10:00 in the site's zone, not in UTC.
+			 *
+			 * @param string $value Departure datetime (Y-m-d H:i or any parseable form).
+			 * @return DateTimeImmutable|null Null when unparseable.
+			 */
+			private static function wbtm_local_datetime( $value ) {
+				$value = trim( (string) $value );
+				if ( '' === $value ) {
+					return null;
+				}
+				$tz = self::wbtm_timezone();
+				try {
+					// A bare wall-clock string (no explicit zone) is interpreted in $tz.
+					return new DateTimeImmutable( $value, $tz );
+				} catch ( \Exception $e ) {
+					// Defensive fallback for any exotic format DateTime rejects.
+					$ts = strtotime( $value );
+					if ( ! $ts ) {
+						return null;
+					}
+					try {
+						return new DateTimeImmutable( gmdate( 'Y-m-d H:i:s', $ts ), $tz );
+					} catch ( \Exception $e2 ) {
+						return null;
+					}
+				}
+			}
+			/**
+			 * Latest moment a ticket for a given departure may be sold, as a
+			 * timezone-aware moment. Combines the operational buffer (Buffer Time,
+			 * in minutes) with the optional, admin-configurable "Ticket Sale Cut-off"
+			 * (General Settings -> Booking behavior) — either a fixed number of hours
+			 * before departure, or a specific clock time on a day before departure
+			 * ("10 PM the night before"). Whichever closes sales first wins. Everything
+			 * is computed in the WordPress timezone.
+			 *
+			 * @param string $bp_date Departure/boarding datetime.
+			 * @return DateTimeImmutable|null Null when the departure is unparseable.
+			 */
+			private static function ticket_sale_deadline_dt( $bp_date ) {
+				$departure = self::wbtm_local_datetime( $bp_date );
+				if ( ! $departure ) {
+					return null;
+				}
+				// Operational buffer: Buffer Time is stored in minutes.
+				$buffer_min = max( 0, (int) WBTM_Global_Function::get_settings( 'wbtm_general_settings', 'bus_buffer_time', 0 ) );
+				$deadline   = $buffer_min > 0 ? $departure->modify( "-{$buffer_min} minutes" ) : $departure;
+
+				$cutoff = self::ticket_sale_cutoff_dt( $departure );
+				if ( $cutoff instanceof DateTimeInterface && $cutoff < $deadline ) {
+					$deadline = $cutoff;
+				}
+				return $deadline;
+			}
+			/**
+			 * Latest moment a ticket for a given departure may be sold, as a
+			 * 'Y-m-d H:i' wall-clock string in the WordPress timezone.
+			 *
+			 * @param string $bp_date Departure/boarding datetime.
+			 * @return string Deadline, or '' when the departure is unparseable.
+			 */
+			public static function ticket_sale_deadline( $bp_date ) {
+				$dt = self::ticket_sale_deadline_dt( $bp_date );
+				return $dt ? $dt->format( 'Y-m-d H:i' ) : '';
+			}
+			/**
+			 * Whether ticket sales for a given departure are still open right now,
+			 * compared in the WordPress timezone.
 			 *
 			 * @param string $bp_date Departure/boarding datetime.
 			 * @return bool True when sales are open (or the deadline can't be determined).
 			 */
 			public static function is_ticket_sale_open( $bp_date ) {
-				$deadline = self::ticket_sale_deadline( $bp_date );
-				if ( $deadline === '' ) {
+				$deadline = self::ticket_sale_deadline_dt( $bp_date );
+				if ( ! $deadline ) {
 					return true;
 				}
-				return strtotime( current_time( 'Y-m-d H:i' ) ) < strtotime( $deadline );
+				return self::wbtm_now() < $deadline;
 			}
 			/**
-			 * Resolve the configured ticket-sale cut-off to a unix timestamp for a
-			 * specific departure, or null when the cut-off is disabled/misconfigured.
+			 * Resolve the configured ticket-sale cut-off for a specific departure to a
+			 * timezone-aware moment, or null when the cut-off is disabled/misconfigured.
 			 *
-			 * @param int $departure_ts Departure unix timestamp.
-			 * @return int|null
+			 * @param DateTimeImmutable $departure Departure moment (WP timezone).
+			 * @return DateTimeImmutable|null
 			 */
-			private static function ticket_sale_cutoff_ts( $departure_ts ) {
+			private static function ticket_sale_cutoff_dt( DateTimeImmutable $departure ) {
 				if ( 'enable' !== WBTM_Global_Function::get_settings( 'wbtm_general_settings', 'ticket_sale_cutoff_enable', 'disable' ) ) {
 					return null;
 				}
@@ -1520,15 +1668,17 @@ if ( ! defined( 'ABSPATH' ) ) { die; }
 					if ( ! preg_match( '/^([01]?\d|2[0-3]):([0-5]\d)$/', $clock, $m ) ) {
 						return null;
 					}
-					$cutoff_day = gmdate( 'Y-m-d', strtotime( "-{$days} day", $departure_ts ) );
-					return strtotime( $cutoff_day . ' ' . sprintf( '%02d:%02d', (int) $m[1], (int) $m[2] ) );
+					// The clock time on the calendar day $days before departure, in the
+					// site timezone (so "22:00, 1 day before" is 22:00 local).
+					return $departure->modify( "-{$days} day" )->setTime( (int) $m[1], (int) $m[2], 0 );
 				}
 				// Fixed hours before departure.
 				$hours = (float) WBTM_Global_Function::get_settings( 'wbtm_general_settings', 'ticket_sale_cutoff_hours', 12 );
 				if ( $hours <= 0 ) {
 					return null;
 				}
-				return $departure_ts - (int) round( $hours * 3600 );
+				$seconds = (int) round( $hours * 3600 );
+				return $departure->modify( "-{$seconds} seconds" );
 			}
 			//==========================//
 			/**
@@ -1766,6 +1916,252 @@ if ( ! defined( 'ABSPATH' ) ) { die; }
 					}
 				}
 				return false;
+			}
+			/**
+			 * Charging mode configured for an extra service on a bus.
+			 *
+			 * @return string 'per_passenger' or 'per_booking' (default). Services
+			 *                saved before this option existed return 'per_booking',
+			 *                preserving the legacy once-per-booking behaviour.
+			 */
+			public static function get_ex_service_charge_type( $post_id, $service_name ) {
+				$ex_services = WBTM_Global_Function::get_post_info( $post_id, 'wbtm_extra_services', [] );
+				if ( is_array( $ex_services ) && sizeof( $ex_services ) > 0 ) {
+					foreach ( $ex_services as $ex_service ) {
+						if ( isset( $ex_service['option_name'] ) && $ex_service['option_name'] == $service_name ) {
+							$type = $ex_service['option_charge_type'] ?? 'per_booking';
+							return ( $type === 'per_passenger' ) ? 'per_passenger' : 'per_booking';
+						}
+					}
+				}
+				return 'per_booking';
+			}
+			/**
+			 * Effective price of one selected extra-service line, given the number
+			 * of passengers (seats) in the booking. This is the single source of
+			 * truth for extra-service pricing so cart, checkout, standalone payment,
+			 * order/e-voucher display, exports and reports all agree.
+			 *
+			 * per_booking  : price × qty            (charged once for the booking)
+			 * per_passenger: price × qty × seats    (charged for every passenger)
+			 *
+			 * @param array $service   Selected service: ['price','qty','charge_type'].
+			 * @param int   $seat_count Number of passengers/seats in the booking.
+			 * @return float
+			 */
+			public static function ex_service_line_total( $service, $seat_count = 1 ) {
+				$price = isset( $service['price'] ) ? floatval( $service['price'] ) : 0;
+				$qty   = isset( $service['qty'] ) ? max( 0, intval( $service['qty'] ) ) : 0;
+				$type  = $service['charge_type'] ?? 'per_booking';
+				$seats = max( 1, intval( $seat_count ) );
+				$multiplier = ( $type === 'per_passenger' ) ? $seats : 1;
+				return max( 0, $price * $qty * $multiplier );
+			}
+			/**
+			 * The identity of the "booked and charged together" group a booking record
+			 * belongs to.
+			 *
+			 * A booking post is ONE seat. A per-booking extra service is copied onto
+			 * every seat of the line it was bought with, so seats belong to the same
+			 * charge only when one document can honestly describe all of them: same
+			 * order, same order line item, same bus, same departure. The order id alone
+			 * is not enough — a round trip is one order but two journeys — and the line
+			 * item alone is not enough either, because standalone (non-WooCommerce)
+			 * bookings all store wbtm_item_id as 0.
+			 *
+			 * Kept byte-for-byte in step with WBTM_Pro_Pdf::booking_group_key() so the
+			 * Booking List and the E-Voucher PDF can never disagree about who shares a
+			 * charge.
+			 *
+			 * @param  int $booking_id
+			 * @return string
+			 */
+			private static function booking_charge_group_key( $booking_id ) {
+				$order_id = WBTM_Global_Function::get_post_info( $booking_id, 'wbtm_order_id' );
+				if ( ! $order_id ) {
+					return 'lone_' . absint( $booking_id );
+				}
+				return 'o' . $order_id
+					. '|i' . (int) WBTM_Global_Function::get_post_info( $booking_id, 'wbtm_item_id' )
+					. '|b' . (int) WBTM_Global_Function::get_post_info( $booking_id, 'wbtm_bus_id' )
+					. '|t' . (string) WBTM_Global_Function::get_post_info( $booking_id, 'wbtm_boarding_time' );
+			}
+			/**
+			 * Every booking record ONE per-booking charge covers — the seats of this
+			 * booking's order that share its line item, bus and departure.
+			 *
+			 * Result is cached per group key for the request: a Booking List page or a
+			 * CSV chunk touches the same few orders over and over.
+			 *
+			 * @param  int $booking_id
+			 * @return int[] Ascending booking ids, always including $booking_id.
+			 */
+			public static function extra_service_charge_group( $booking_id ) {
+				$booking_id = absint( $booking_id );
+				if ( $booking_id <= 0 ) {
+					return array();
+				}
+				static $cache = array();
+				$key = self::booking_charge_group_key( $booking_id );
+				if ( isset( $cache[ $key ] ) ) {
+					return $cache[ $key ];
+				}
+				$order_id = WBTM_Global_Function::get_post_info( $booking_id, 'wbtm_order_id' );
+				if ( ! $order_id ) {
+					$cache[ $key ] = array( $booking_id );
+					return $cache[ $key ];
+				}
+
+				/*
+				 * One prepared query for the whole order, read straight from postmeta.
+				 * WP_Query + update_meta_cache() would answer the same question, but it
+				 * would also park every sibling's meta in the object cache — and the
+				 * Booking List's CSV/PDF exports deliberately hold only one batch of meta
+				 * at a time so a site-wide export cannot exhaust the memory limit.
+				 */
+				global $wpdb;
+				$rows = $wpdb->get_results(
+					$wpdb->prepare(
+						"SELECT pm.post_id, pm.meta_key, pm.meta_value
+						   FROM {$wpdb->postmeta} pm
+						   INNER JOIN {$wpdb->posts} p ON p.ID = pm.post_id
+						  WHERE p.post_type = 'wbtm_bus_booking'
+						    AND p.post_status NOT IN ( 'trash', 'auto-draft' )
+						    AND pm.meta_key IN ( 'wbtm_item_id', 'wbtm_bus_id', 'wbtm_boarding_time' )
+						    AND pm.post_id IN (
+						        SELECT post_id FROM {$wpdb->postmeta}
+						         WHERE meta_key = 'wbtm_order_id' AND meta_value = %s
+						    )
+						  ORDER BY pm.meta_id ASC",
+						(string) $order_id
+					),
+					ARRAY_A
+				);
+
+				$siblings = array();
+				foreach ( (array) $rows as $row ) {
+					$sibling_id = (int) $row['post_id'];
+					// First value wins, exactly like get_post_meta( …, true ).
+					if ( ! isset( $siblings[ $sibling_id ][ $row['meta_key'] ] ) ) {
+						$siblings[ $sibling_id ][ $row['meta_key'] ] = $row['meta_value'];
+					}
+				}
+
+				// The one query answered the whole order, so cache EVERY group it holds,
+				// not just the one asked for. A round trip's other leg, or the next seat
+				// of this one, then costs nothing — which is what keeps a full Booking
+				// List export at one query per order rather than one per seat.
+				$groups = array();
+				foreach ( $siblings as $sibling_id => $meta ) {
+					// Sanitized the same way get_post_info() sanitizes, so a sibling key
+					// and this booking's own key are built from identical values.
+					$sibling_time = (string) ( $meta['wbtm_boarding_time'] ?? '' );
+					$sibling_time = $sibling_time !== '' ? WBTM_Global_Function::data_sanitize( $sibling_time ) : '';
+					$sibling_key  = 'o' . $order_id
+						. '|i' . (int) ( $meta['wbtm_item_id'] ?? 0 )
+						. '|b' . (int) ( $meta['wbtm_bus_id'] ?? 0 )
+						. '|t' . $sibling_time;
+					$groups[ $sibling_key ][] = $sibling_id;
+				}
+				if ( ! isset( $groups[ $key ] ) || ! in_array( $booking_id, $groups[ $key ], true ) ) {
+					$groups[ $key ][] = $booking_id;
+				}
+				foreach ( $groups as $group_key => $group ) {
+					$group = array_values( array_unique( $group ) );
+					sort( $group, SORT_NUMERIC );
+					$cache[ $group_key ] = $group;
+				}
+				return $cache[ $key ];
+			}
+			/**
+			 * The slice of ONE per-booking extra-service charge that belongs to ONE
+			 * booking record, so the seats of a group still sum to exactly what
+			 * WooCommerce charged. Any currency-rounding remainder goes to the first
+			 * record of the group.
+			 *
+			 * @param  int        $booking_id
+			 * @param  float      $amount The whole charge (price × qty).
+			 * @param  int[]|null $group  The charge group; looked up when omitted.
+			 * @return float
+			 */
+			public static function extra_service_booking_share( $booking_id, $amount, $group = null ) {
+				$amount = (float) $amount;
+				$group  = is_array( $group )
+					? array_values( array_filter( array_map( 'absint', $group ) ) )
+					: self::extra_service_charge_group( $booking_id );
+				sort( $group, SORT_NUMERIC );
+				$count = max( 1, count( $group ) );
+				if ( $count === 1 ) {
+					return $amount;
+				}
+				$decimals = function_exists( 'wc_get_price_decimals' ) ? wc_get_price_decimals() : 2;
+				$unit     = round( $amount / $count, $decimals );
+				$position = array_search( absint( $booking_id ), $group, true );
+				return $position === 0
+					? max( 0, $amount - ( $unit * ( $count - 1 ) ) )
+					: $unit;
+			}
+			/**
+			 * Every extra-service line of one booking record, already allocated to that
+			 * record: per-passenger services in full, per-booking services as this
+			 * seat's share of the one charge.
+			 *
+			 * @param  int $booking_id
+			 * @return array<int,array{name:string,qty:int,price:float,charge_type:string,line_total:float,amount:float,is_share:bool}>
+			 */
+			public static function booking_extra_service_lines( $booking_id ) {
+				$services = WBTM_Global_Function::get_post_info( $booking_id, 'wbtm_extra_services', array() );
+				if ( ! is_array( $services ) || ! $services ) {
+					return array();
+				}
+				$group = null;
+				$lines = array();
+				foreach ( $services as $service ) {
+					if ( ! is_array( $service ) ) {
+						continue;
+					}
+					$charge_type = ( ( $service['charge_type'] ?? 'per_booking' ) === 'per_passenger' )
+						? 'per_passenger'
+						: 'per_booking';
+					$line_total = self::ex_service_line_total( $service, 1 );
+					$amount     = $line_total;
+					$is_share   = false;
+					if ( $charge_type === 'per_booking' ) {
+						if ( $group === null ) {
+							$group = self::extra_service_charge_group( $booking_id );
+						}
+						if ( count( $group ) > 1 ) {
+							$amount   = self::extra_service_booking_share( $booking_id, $line_total, $group );
+							$is_share = true;
+						}
+					}
+					$lines[] = array(
+						'name'        => isset( $service['name'] ) ? (string) $service['name'] : '',
+						'qty'         => isset( $service['qty'] ) ? max( 0, (int) $service['qty'] ) : 0,
+						'price'       => isset( $service['price'] ) ? (float) $service['price'] : 0.0,
+						'charge_type' => $charge_type,
+						'line_total'  => $line_total,
+						'amount'      => $amount,
+						'is_share'    => $is_share,
+					);
+				}
+				return $lines;
+			}
+			/**
+			 * Extra-service money attributable to ONE booking record. This is the figure
+			 * the E-Voucher PDF prints, so the Booking List, its exports and its totals
+			 * must use it too — summing full per-booking charges on every seat of a
+			 * multi-seat order inflates the total by (seats − 1) × the charge.
+			 *
+			 * @param  int $booking_id
+			 * @return float
+			 */
+			public static function booking_extra_services_total( $booking_id ) {
+				$total = 0.0;
+				foreach ( self::booking_extra_service_lines( $booking_id ) as $line ) {
+					$total += $line['amount'];
+				}
+				return $total;
 			}
 			//==========================//
 			public static function check_seat_in_cart( $bus_id, $bp, $dp, $bp_date, $seat_name ) {
@@ -2157,6 +2553,29 @@ if ( ! defined( 'ABSPATH' ) ) { die; }
                 $fd_operator = WBTM_Global_Function::get_settings( 'wbtm_frontend_display_settings', 'show_filter_bus_operator', 'show' ) !== 'hide';
                 $fd_boarding = WBTM_Global_Function::get_settings( 'wbtm_frontend_display_settings', 'show_filter_boarding_point', 'show' ) !== 'hide';
                 ?>
+                <?php
+                // Collapsible "Filters" bar: assets/frontend/wtbm_search.css already ships
+                // the full styling for `.wbtm-mobile-filter-toggle` (desktop collapse-to-rail
+                // AND mobile results-first collapse) and assets/frontend/wbtm.js already
+                // wires its click handler -- but no template ever rendered the button
+                // itself, so both CSS rules that hide the panel by default (mobile, and
+                // desktop once collapsed) had no way to ever be reversed.
+                ?>
+                <button type="button" class="wbtm-mobile-filter-toggle" aria-expanded="true" aria-label="<?php esc_attr_e('Toggle filters', 'bus-ticket-booking-with-seat-reservation'); ?>">
+                    <span class="wbtm-mobile-filter-toggle-label">
+                        <i class="fas fa-filter" aria-hidden="true"></i>
+                        <?php echo esc_html(WBTM_Translations::text_filter()); ?>
+                    </span>
+                    <span class="wbtm-mobile-filter-caret"><i class="fas fa-chevron-left" aria-hidden="true"></i></span>
+                </button>
+                <?php
+                // .wbtm-filter-slide clips this panel as the holder collapses,
+                // while the panel keeps a fixed width (wtbm_search.css) so it
+                // never reflows/squishes mid-animation. Kept separate from the
+                // button above so the button -- positioned on the holder --
+                // never gets clipped along with it.
+                ?>
+                <div class="wbtm-filter-slide">
                 <div id="wbtm_bus_filter-options">
                     <div class="wbtm_left_filter_title_holder">
                         <div class="wbtm_bus_filter_title">
@@ -2231,6 +2650,7 @@ if ( ! defined( 'ABSPATH' ) ) { die; }
                         <?php }?>
                     </div>
                 </div>
+                </div><!-- /.wbtm-filter-slide -->
                 <?php
             }
             
@@ -2308,11 +2728,11 @@ if ( ! defined( 'ABSPATH' ) ) { die; }
 			}
 			public static function single_bus_details_tabs( $bus_id) {
 				$tabs = [
-					'wbtm_bus_details'           => __( 'Bus Details', 'bus-ticket-booking-with-seat-reservation' ),
+					'wbtm_bus_details'           => WBTM_Translations::text_bus_details(),
 					'wbtm_bus_boarding_dropping' => __( 'Boarding/Dropping Points', 'bus-ticket-booking-with-seat-reservation' ),
-					'wbtm_bus_feature'           => __( 'Bus Features', 'bus-ticket-booking-with-seat-reservation' ),
+					'wbtm_bus_feature'           => WBTM_Translations::text_bus_features(),
 					'wbtm_bus_term_condition'    => __( 'Term & Conditions', 'bus-ticket-booking-with-seat-reservation' ),
-					'wbtm_bus_image'             => __( 'Bus Photo', 'bus-ticket-booking-with-seat-reservation' ),
+					'wbtm_bus_image'             => WBTM_Translations::text_bus_photo(),
 				];
 				return apply_filters( 'wbtm_single_bus_details_tabs', $tabs, $bus_id );
 			}
@@ -2342,11 +2762,18 @@ if ( ! defined( 'ABSPATH' ) ) { die; }
 
 
             public static function single_bus_details_popup_tabs( $bus_id, $popup_tabs ) {
-                ob_start(); 
+                ob_start();
+                $popup_tab_icons = array(
+                    'wbtm_bus_details'          => 'fa-circle-info',
+                    'wbtm_bus_boarding_dropping' => 'fa-location-dot',
+                    'wbtm_bus_image'            => 'fa-images',
+                    'wbtm_bus_term_condition'   => 'fa-file-contract',
+                    'wbtm_bus_feature'          => 'fa-star',
+                );
 			?>
                 <div class="wbtm_bus_popup_links">
 					<?php foreach ( $popup_tabs as $key => $tab ):?>
-						<span class="wbtm_bus_popup_link" id="<?php echo esc_attr( $key );?>"  data-post-id="<?php echo esc_attr( $bus_id ); ?>"><?php echo esc_html( $tab );?></span>
+						<span class="wbtm_bus_popup_link" id="<?php echo esc_attr( $key );?>"  data-post-id="<?php echo esc_attr( $bus_id ); ?>"><?php if ( isset( $popup_tab_icons[ $key ] ) ) { ?><i class="fas <?php echo esc_attr( $popup_tab_icons[ $key ] ); ?>" aria-hidden="true"></i> <?php } ?><?php echo esc_html( $tab );?></span>
 					<?php endforeach ?>
                 </div>
             <?php
