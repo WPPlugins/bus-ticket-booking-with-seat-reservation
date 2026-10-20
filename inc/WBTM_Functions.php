@@ -1080,7 +1080,10 @@ if ( ! defined( 'ABSPATH' ) ) { die; }
 								// it only while the route is still on that day. $prev_date already carries
 								// every earlier day shift; adding another day for each flagged stop pushed
 								// the 2nd post-midnight stop to day +2 (04:00 -> 05:05 showed as 25h 5m).
-								if ( isset( $info['next_day'] ) && $info['next_day'] == '1' && gmdate( 'Y-m-d', strtotime( $current_date ) ) === $start_day ) {
+								// It is a dropping-stop option: the editor hides the checkbox on boarding
+								// stops, so a flag left on one is stale (5.4.x saved every ticked box onto
+								// stop #2) and would silently push the rest of the route a day later.
+								if ( isset( $info['next_day'] ) && $info['next_day'] == '1' && ( $info['type'] ?? '' ) !== 'bp' && gmdate( 'Y-m-d', strtotime( $current_date ) ) === $start_day ) {
 									$current_date = gmdate( 'Y-m-d H:i', strtotime( $current_date . ' +1 day' ) );
 								}
 								if ($count > 0) {
@@ -2223,6 +2226,28 @@ if ( ! defined( 'ABSPATH' ) ) { die; }
 					$total += $line['amount'];
 				}
 				return $total;
+			}
+			/**
+			 * Order statuses whose bookings count as money taken in the admin revenue
+			 * totals (Bus > Analytics and the Booking List cards).
+			 *
+			 * Deliberately not the set_book_status setting: that decides when a seat
+			 * stops being sellable, and may include unpaid statuses such as on-hold
+			 * (offline payment) or pending. partially-paid is the deposit status.
+			 *
+			 * @return string[] Status slugs without the "wc-" prefix.
+			 */
+			public static function revenue_order_statuses() {
+				$default  = array( 'processing', 'completed', 'partially-paid' );
+				$statuses = apply_filters( 'wbtm_revenue_order_statuses', $default );
+				$statuses = array_map(
+					function ( $status ) {
+						return preg_replace( '/^wc-/', '', sanitize_key( (string) $status ) );
+					},
+					(array) $statuses
+				);
+				$statuses = array_values( array_unique( array_filter( $statuses ) ) );
+				return $statuses ? $statuses : $default;
 			}
 			//==========================//
 			public static function check_seat_in_cart( $bus_id, $bp, $dp, $bp_date, $seat_name ) {
