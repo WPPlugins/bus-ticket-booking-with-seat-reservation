@@ -14,6 +14,7 @@
 				// state (it's the entry point for both the WC-cart flow and the Standalone flow),
 				// so it can no longer live only inside this WC-gated class.
 				add_filter('woocommerce_add_cart_item_data', array($this, 'add_cart_item_data'), 90, 3);
+				add_filter( 'wcml_add_to_cart_sold_individually', array( $this, 'wcml_check_bus_sold_individually' ), 10, 2 );
 				add_action('woocommerce_before_calculate_totals', array($this, 'before_calculate_totals'));
 				add_filter('woocommerce_cart_item_thumbnail', array($this, 'cart_item_thumbnail'), 90, 3);
 				add_filter('woocommerce_get_item_data', array($this, 'get_item_data'), 20, 2);
@@ -42,6 +43,23 @@
 				add_filter('woocommerce_cart_item_subtotal', array($this, 'cmv_fix_cart_item_subtotal'), 10, 3);
 				// Prevent add to cart notices when redirect is enabled
 				add_filter('wc_add_to_cart_message_html', array($this, 'maybe_remove_add_to_cart_message'), 10, 3);
+			}
+			/**
+			 * Let WooCommerce compare complete booking lines instead of only product IDs.
+			 *
+			 * WCML otherwise rejects a return journey for the same hidden bus product.
+			 * WooCommerce's native cart-key check still blocks identical booking lines.
+			 *
+			 * @param bool  $check          Whether WCML should check translated products.
+			 * @param array $cart_item_data Booking metadata for the new cart line.
+			 * @return bool
+			 */
+			public function wcml_check_bus_sold_individually( $check, $cart_item_data ) {
+				$bus_id = isset( $cart_item_data['wbtm_bus_id'] ) ? absint( $cart_item_data['wbtm_bus_id'] ) : 0;
+				if ( $bus_id && get_post_type( $bus_id ) === WBTM_Functions::get_cpt() ) {
+					return false;
+				}
+				return $check;
 			}
 			//Price of product in mini cart
 			public function cmv_fix_cart_dropdown_price($price, $cart_item, $cart_item_key) {
@@ -768,6 +786,10 @@
 				}
 			}
 			public function checkout_create_order_line_item($item, $cart_item_key, $values) {
+				self::populate_bus_order_item($item, $values);
+			}
+			/** Populate a manual bus line without dispatching unrelated product-type checkout handlers. */
+			public static function populate_bus_order_item($item, $values) {
 				$post_id = array_key_exists('wbtm_bus_id', $values) ? $values['wbtm_bus_id'] : 0;
 				if (get_post_type($post_id) == WBTM_Functions::get_cpt()) {
 					// echo '<pre>';print_r($item);echo '</pre>';die();
@@ -827,6 +849,8 @@
 								'ticket_qty' => 1, // Each cabin seat is quantity 1
 								'cabin_name' => $cabin_seat['cabin_name'] ?? '',
 								'cabin_index' => $cabin_seat['cabin_index'] ?? 0,
+								'is_upper' => ! empty( $cabin_seat['is_upper'] ),
+								'seat_identifier' => $cabin_seat['seat_identifier'] ?? WBTM_Functions::cabin_seat_identifier( $cabin_seat['cabin_index'] ?? 0, $cabin_seat['seat_name'] ?? '', ! empty( $cabin_seat['is_upper'] ) ),
 								'price_multiplier' => $cabin_seat['price_multiplier'] ?? 1.0
 							];
 						}
@@ -1047,6 +1071,11 @@
 					$journey_leg     = ( $order_price_leg === 'return' ) ? 'return' : 'outbound';
 					$order_journey_type = wc_get_order_item_meta($item_id, '_wbtm_journey_type', true);
 					$journey_type_value = ( $order_journey_type === 'return' ) ? 'return' : 'departure';
+					// Fixed by Shahnur — 2026-10-28: the berth type below is only recorded for
+					// buses that offer sleepers. This flag was set in checkout_create_order_line_item()
+					// but never here, so it was undefined (a PHP warning on every bus order) and
+					// the berth type never reached the booking record.
+					$has_sleeper_layout = class_exists('WBTM_Seat_Configuration') && WBTM_Seat_Configuration::has_sleeper_seats($post_id);
 					/*************************/
 					if (sizeof($ticket_infos) > 0) {
 						$count = 0;
@@ -1334,7 +1363,7 @@
 				$loop = new WP_Query($args);
 				foreach ($loop->posts as $user) {
 					$user_id = $user->ID;
-					update_post_meta($user_id, 'wbtm_order_status', $order_status);
+					update_post_meta($user_id, 'wbtm_order_status', WBTM_Cart_Helper::synced_booking_status($user_id, $order_status));
 				}
 				$ex_args = array(
 					'post_type' => 'wbtm_service_booking',

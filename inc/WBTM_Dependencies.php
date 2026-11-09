@@ -9,7 +9,8 @@
 	if (!class_exists('WBTM_Dependencies')) {
 		class WBTM_Dependencies {
 			public function __construct() {
-				add_action('init', array($this, 'language_load'));
+				// Register bundled catalogs before CPTs, taxonomies and settings build labels.
+				add_action('init', array($this, 'language_load'), 0);
 				add_action('admin_init', array($this, 'wbtm_upgrade'));
 				$this->load_file();
 				add_action('wbtm_add_global_enqueue', array($this, 'global_enqueue'), 90);
@@ -79,7 +80,15 @@
 				//==================//
 				require_once WBTM_PLUGIN_DIR . '/admin/WBTM_Admin.php';
 				//==================//
+				// Bus scope (event / destination / ID-limited search), Events taxonomy and the
+				// embeddable [wbtm-bus-booking] / [wbtm-bus-event] shortcodes. The scope must
+				// load before the shortcodes that push it.
+				require_once WBTM_PLUGIN_DIR . '/inc/WBTM_Bus_Scope.php';
+				require_once WBTM_PLUGIN_DIR . '/inc/WBTM_Bus_Events.php';
+				require_once WBTM_PLUGIN_DIR . '/inc/WBTM_Event_Shortcodes.php';
 				require_once WBTM_PLUGIN_DIR . '/inc/WBTM_Shortcodes.php';
+				// Elementor widgets; registers nothing unless Elementor is active.
+				require_once WBTM_PLUGIN_DIR . '/inc/elementor/WBTM_Elementor.php';
 				require_once WBTM_PLUGIN_DIR . '/inc/WBTM_Single_Bus_Details.php';
 				// Cart/checkout/order integration — entirely WooCommerce-specific.
 				if ( WBTM_Functions::is_wc_active() ) {
@@ -99,6 +108,8 @@
 				//==================//
 				// Public read-only REST API (wbtm/v1) — registers its routes on rest_api_init.
 				require_once WBTM_PLUGIN_DIR . '/inc/WBTM_REST_API.php';
+				// Customer app adapters use the same Free services and optional PRO modules.
+				require_once WBTM_PLUGIN_DIR . '/inc/WBTM_App.php';
 				//==================//
 			}
 			public function global_enqueue() {

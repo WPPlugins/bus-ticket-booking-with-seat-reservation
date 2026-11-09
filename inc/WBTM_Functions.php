@@ -228,7 +228,7 @@ if ( ! defined( 'ABSPATH' ) ) { die; }
 							}
 						}
 					} else {
-						$bus_ids = WBTM_Global_Function::get_all_post_id( WBTM_Functions::get_cpt() );
+						$bus_ids = apply_filters( 'wbtm_route_list_bus_ids', WBTM_Global_Function::get_all_post_id( WBTM_Functions::get_cpt() ) );
 						if ( sizeof( $bus_ids ) > 0 ) {
 							foreach ( $bus_ids as $bus_id ) {
 								$routes     = WBTM_Global_Function::get_post_info( $bus_id, 'wbtm_bus_bp_stops', [] );
@@ -2347,7 +2347,12 @@ if ( ! defined( 'ABSPATH' ) ) { die; }
 				return 'wbtm_bus';
 			}
 			public static function get_name() {
-				return WBTM_Global_Function::get_settings( 'wbtm_general_settings', 'label', esc_html__( 'Bus', 'bus-ticket-booking-with-seat-reservation' ) );
+				$name = WBTM_Global_Function::get_settings( 'wbtm_general_settings', 'label', '' );
+				// Older settings saved the English default, which otherwise bypasses gettext.
+				if ( '' === $name || 'Bus' === $name ) {
+					return esc_html__( 'Bus', 'bus-ticket-booking-with-seat-reservation' );
+				}
+				return $name;
 			}
 			public static function get_slug() {
 				return WBTM_Global_Function::get_settings( 'wbtm_general_settings', 'bus', 'bus' );
