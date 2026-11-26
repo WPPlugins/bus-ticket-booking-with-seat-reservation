@@ -2,7 +2,7 @@
 Contributors: magepeopleteam, aamahin, raselsha
 Tags: bus ticket booking with seat reservation,bus ticket booking for wordpress, woocommerce seat reservation for wordpress woocommerce
 Requires at least: 4.5
-Stable tag: 6.0.0
+Stable tag: 6.0.1
 Tested up to: 6.9
 Requires PHP: 7.0
 License: GPLv2 or later
@@ -157,7 +157,7 @@ Upload the Bus Ticket Booking with Seat Reservation to your blog, Activate it, t
 == Frequently Asked Questions ==
 
 = Can I manage buses with an MCP-compatible AI client? =
-Yes. The PRO addon provides a restricted MCP server under Bus > MCP Server, covering approved Free and PRO bus operations. Choose read-only, fleet management, or a separate Bookings and passengers permission. Code, files, credentials, plugin installation, charges and refunds are excluded. MCP starts disabled. Setup, tool details and limits are included under Bus > Documents and in PRO's MCP.md. Free alone does not expose an MCP endpoint.
+Yes. The PRO addon provides a restricted MCP server under Bus > MCP Server, covering approved Free and PRO bus operations. Claude, ChatGPT and other OAuth clients connect with the server URL and an administrator's approval; other clients use a connection token. Access levels are read-only, fleet management, or a separate Bookings and passengers permission. Code, files, credentials, plugin installation, charges and refunds are excluded. MCP starts disabled. Setup, tool details and limits are included under Bus > Documents and in PRO's MCP.md. Free alone does not expose an MCP endpoint.
 
 = How do I change the plugin language? =
 Choose a Site Language under Settings > General. Both the booking frontend and the dashboard use the matching WordPress translation catalog. Italian (it_IT) is bundled. In Users > Profile, select Site Default to make your dashboard follow the site language; an explicitly selected profile language takes precedence in the dashboard.
@@ -196,6 +196,22 @@ Appneck SDK **does not gather any data by default.** The SDK only starts gatheri
 Learn more about how [Appneck collects and uses this data](https://appneck.com/privacy-policy/).
 
 == Changelog ==
+
+= 6.0.1 =
+* New: Add hooks and enforcement for PRO per-stop and pair On/Off controls.
+* New: Add extension hooks for PRO booking controls and update changelog.
+* Fix: Retain valid travel dates when routes change.
+* Fix: Keep bus tickets when WCML switches the cart language.
+* Fix: Accept fractional hours for the ticket sale cut-off.
+* Fix: Give the AppNeck SDK instance its own variable name.
+
+= Unreleased (Post 6.0.0 — Nov 2026) =
+* New: Extension hooks and filters for PRO route stop/pair On/Off controls, per-bus sale cut-off and buffer overrides, seat blocking without orders, min/max seat limits, seat attribute tags, pickup/drop-off point surcharge calculation, and Booking List portal request actions.
+* Fix(search): Retain valid travel dates when route stops change.
+* Fix(cart): Preserve bus tickets in cart when WCML switches the active cart language.
+* Fix(settings): Accept fractional hours (e.g. `0.5`) for the ticket sale cut-off configuration.
+* Fix(sdk): Use a dedicated variable name for the AppNeck SDK instance to avoid global collisions.
+* Docs(mcp): Clarify MCP security boundaries, OAuth sign-in flow, and connection token usage.
 
 = 6.0.0 =
 * New: Add event booking pages, single-bus embed shortcode and Elementor widgets.

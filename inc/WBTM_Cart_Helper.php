@@ -143,7 +143,7 @@ if ( ! class_exists( 'WBTM_Cart_Helper' ) ) {
 			// sale deadline has passed can't be booked, even via a crafted request that
 			// bypasses the hidden search UI. Covers the WooCommerce, Standalone and
 			// backend (counter) flows, since they all validate through this method.
-			if ( $date && ! WBTM_Functions::is_ticket_sale_open( $date ) ) {
+			if ( $date && ! WBTM_Functions::is_ticket_sale_open( $date, $post_id ) ) {
 				return new WP_Error(
 					'wbtm_sale_closed',
 					esc_html__( 'Ticket sales for this trip are closed.', 'bus-ticket-booking-with-seat-reservation' )
@@ -161,6 +161,14 @@ if ( ! class_exists( 'WBTM_Cart_Helper' ) ) {
 			// physical seat name. Checking only a requested seat would miss it.
 			if ( self::route_has_full_bus_booking( $post_id, $bp, $dp, $inventory_date, true ) ) {
 				return new WP_Error( 'wbtm_full_bus_reserved', __( 'This bus is already reserved for this journey.', 'bus-ticket-booking-with-seat-reservation' ) );
+			}
+			// Reject disabled stops or route segments so crafted requests cannot book them.
+			$requested_leg = WBTM_Functions::resolve_price_leg_for_od_pair( $post_id, $bp, $dp, WBTM_Functions::get_requested_price_leg() );
+			if ( ! WBTM_Functions::is_route_pair_enabled( $post_id, $bp, $dp, $requested_leg ) ) {
+				return new WP_Error(
+					'wbtm_route_disabled',
+					esc_html__( 'This route or stop is currently disabled for booking.', 'bus-ticket-booking-with-seat-reservation' )
+				);
 			}
 			// Reject segments with no fare configured so they can't be booked at 0,
 			// even via a crafted request that bypasses the hidden UI. Full-bus pricing
@@ -210,6 +218,10 @@ if ( ! class_exists( 'WBTM_Cart_Helper' ) ) {
 						}
 					}
 				}
+				$custom_error = apply_filters( 'wbtm_validate_bus_availability', null, $post_id, $bp, $dp, $date, $booking_mode, $ticket_infos, $cabin_seats, $full_bus_seat_count, $inventory_date );
+				if ( is_wp_error( $custom_error ) ) {
+					return $custom_error;
+				}
 				return true;
 			}
 			// Without seat plan: validate total ticket quantity against remaining capacity.
@@ -227,6 +239,10 @@ if ( ! class_exists( 'WBTM_Cart_Helper' ) ) {
 					'wbtm_tickets_unavailable',
 					esc_html__( 'Sorry, your selected ticket quantity is no longer available.', 'bus-ticket-booking-with-seat-reservation' )
 				);
+			}
+			$custom_error = apply_filters( 'wbtm_validate_bus_availability', null, $post_id, $bp, $dp, $date, $booking_mode, $ticket_infos, $cabin_seats, $full_bus_seat_count, $inventory_date );
+			if ( is_wp_error( $custom_error ) ) {
+				return $custom_error;
 			}
 			return true;
 		}
